@@ -155,14 +155,14 @@ export function renderMarkdown(src: string): string {
       let body = rows.slice(1);
       const isSep = (r: string[]) => r.length > 0 && r.every((c) => /^:?-{1,}:?$/.test(c));
       if (body.length > 0 && isSep(body[0])) body = body.slice(1);
-      out.push("<table>");
+      out.push('<div class="table-scroll"><table>');
       out.push(`<thead><tr>${rows[0].map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead>`);
       out.push(
         `<tbody>${body
           .map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`)
           .join("")}</tbody>`,
       );
-      out.push("</table>");
+      out.push("</table></div>");
     } else {
       closeList();
       out.push(`<p>${inline(trimmed)}</p>`);

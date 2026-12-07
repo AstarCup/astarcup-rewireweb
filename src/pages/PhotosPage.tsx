@@ -56,7 +56,7 @@ export default function PhotosPage() {
   return (
     <div>
       <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
-        <div className="mb-10 flex items-center gap-3">
+        <div className="mb-8 flex flex-wrap items-center gap-2 md:mb-10 md:gap-3">
           {seasons.map((se) => (
             <Button
               key={se}

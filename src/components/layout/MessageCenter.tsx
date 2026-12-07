@@ -55,7 +55,10 @@ export default function MessageCenter() {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[360px] p-0">
+      <DropdownMenuContent
+        align="end"
+        className="w-[min(360px,calc(100vw-1.5rem))] max-h-[min(70dvh,32rem)] overflow-y-auto overscroll-contain p-0"
+      >
         <div className="flex items-center justify-between border-b-2 border-(--pc-border) px-4 py-3">
           <p className="font-bold text-(--pc-ink)">消息通知</p>
           <Badge variant={unread > 0 ? "primary" : "outline"}>{unread} 未读</Badge>

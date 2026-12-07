@@ -32,7 +32,7 @@ export default function ContactPage() {
         {error && !loading && <ErrorBlock message={error} onRetry={() => void refetch()} />}
         {!loading && !error && staff.length === 0 && <EmptyState label="暂无成员" />}
         {!loading && !error && staff.length > 0 && (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {staff.map((member) => {
               const name = member.name || member.osuId;
               const chips = member.category.split(/\s+/).filter(Boolean);
@@ -94,7 +94,7 @@ export default function ContactPage() {
           </div>
         )}
 
-        <Card className="mt-12 flex flex-col items-center p-10 text-center">
+        <Card className="mt-10 flex flex-col items-center p-6 text-center sm:mt-12 sm:p-10">
           <h2 className="text-2xl font-bold text-(--pc-ink)">想加入 Staff？</h2>
           <Button asChild variant="primary" size="lg" className="mt-6">
             <a href={site.contact.qqGroup} target="_blank" rel="noopener noreferrer">

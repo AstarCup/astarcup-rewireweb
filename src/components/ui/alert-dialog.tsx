@@ -43,8 +43,9 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 grid w-full max-w-md -translate-x-1/2 -translate-y-1/2",
-          "gap-4 rounded-2xl border-2 border-(--pc-border) bg-(--pc-paper) p-6 text-left",
+          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-1.5rem)] max-w-md",
+          "max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2",
+          "gap-4 rounded-2xl border-2 border-(--pc-border) bg-(--pc-paper) p-4 sm:p-6 text-left",
           "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] outline-none",
           "transition-all duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
           "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",

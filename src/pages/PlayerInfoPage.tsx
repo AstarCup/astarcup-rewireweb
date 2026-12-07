@@ -256,16 +256,16 @@ export default function PlayerInfoPage() {
         </Card>
       )}
 
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="font-bold text-3xl text-(--pc-ink) md:text-4xl">个人中心</h1>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-bold text-2xl sm:text-3xl text-(--pc-ink) md:text-4xl">个人中心</h1>
+        <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-2">
+          <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-0">
             <Link to="/">
               <Home className="h-4 w-4" />
               回到首页
             </Link>
           </Button>
-          <Button variant="destructive" onClick={() => void logout()}>
+          <Button variant="destructive" size="sm" className="min-h-11 sm:min-h-0" onClick={() => void logout()}>
             <LogOut className="h-4 w-4" />
             退出登录
           </Button>
@@ -302,17 +302,17 @@ export default function PlayerInfoPage() {
 
               <Separator />
 
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="rounded-xl bg-(--pc-paper) p-3">
-                  <p className="text-lg font-bold text-(--pc-ink)">{fmtInt(user.pp)}</p>
+              <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
+                <div className="min-w-0 rounded-xl bg-(--pc-paper) p-2 sm:p-3">
+                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">{fmtInt(user.pp)}</p>
                   <p className="text-xs text-(--pc-faint)">PP</p>
                 </div>
-                <div className="rounded-xl bg-(--pc-paper) p-3">
-                  <p className="text-lg font-bold text-(--pc-ink)">#{fmtInt(user.globalRank)}</p>
+                <div className="min-w-0 rounded-xl bg-(--pc-paper) p-2 sm:p-3">
+                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">#{fmtInt(user.globalRank)}</p>
                   <p className="text-xs text-(--pc-faint)">全球排名</p>
                 </div>
-                <div className="rounded-xl bg-(--pc-paper) p-3">
-                  <p className="text-lg font-bold text-(--pc-ink)">#{fmtInt(user.countryRank)}</p>
+                <div className="min-w-0 rounded-xl bg-(--pc-paper) p-2 sm:p-3">
+                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">#{fmtInt(user.countryRank)}</p>
                   <p className="text-xs text-(--pc-faint)">地区排名</p>
                 </div>
               </div>

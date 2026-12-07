@@ -147,7 +147,7 @@ export default function SchedulePage() {
                 <article
                   key={item.id}
                   className={cn(
-                    "grid gap-6 px-6 py-7 md:grid-cols-[150px_minmax(0,1fr)] md:items-center",
+                    "grid gap-5 px-4 py-5 sm:px-6 sm:py-7 md:grid-cols-[150px_minmax(0,1fr)] md:items-center",
                     index > 0 && "border-t border-(--pc-border)/50",
                   )}
                 >
@@ -156,7 +156,7 @@ export default function SchedulePage() {
                     <span className="text-xs font-bold uppercase tracking-wide text-(--pc-faint)">
                       {season || "—"}
                     </span>
-                    <span className="font-display text-4xl font-black leading-none text-(--pc-ink)">
+                    <span className="font-display text-3xl sm:text-4xl font-black leading-none text-(--pc-ink)">
                       {stage}
                     </span>
                     <span className="font-sans text-sm text-(--pc-slate)">{timeText}</span>
@@ -165,33 +165,33 @@ export default function SchedulePage() {
 
                   {/* 右：对阵 + 链接 */}
                   <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center justify-center gap-5">
-                      <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 sm:gap-5">
+                      <div className="flex min-w-0 max-w-full items-center gap-2 sm:gap-3">
                         <img
                           src={osuAvatarUrl(item.player1OsuId)}
                           alt=""
-                          className="h-14 w-14 rounded-full border-2 border-(--pc-border) object-cover"
+                          className="h-10 w-10 sm:h-14 sm:w-14 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
                         />
-                        <div className="flex flex-col items-start">
+                        <div className="flex min-w-0 flex-col items-start">
                           {winner === 1 && (
                             <span className="text-xs font-black tracking-wide text-pc-yellow">
                               WIN
                             </span>
                           )}
-                          <span className="text-lg font-bold leading-tight text-pc-primary">
+                          <span className="max-w-[9rem] truncate text-[15px] font-bold leading-tight text-pc-primary sm:max-w-none sm:text-lg">
                             {item.player1Username ?? `#${item.player1OsuId ?? "-"}`}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                         {hasScore ? (
                           <>
-                            <span className="font-display text-5xl font-black leading-none text-pc-primary">
+                            <span className="font-display text-3xl sm:text-5xl font-black leading-none text-pc-primary">
                               {item.redScore}
                             </span>
                             <span className="text-sm font-bold text-(--pc-faint)">vs</span>
-                            <span className="font-display text-5xl font-black leading-none text-pc-blue">
+                            <span className="font-display text-3xl sm:text-5xl font-black leading-none text-pc-blue">
                               {item.blueScore}
                             </span>
                           </>
@@ -200,21 +200,21 @@ export default function SchedulePage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <div className="flex flex-col items-end">
+                      <div className="flex min-w-0 max-w-full items-center gap-2 sm:gap-3">
+                        <div className="flex min-w-0 flex-col items-end">
                           {winner === 2 && (
                             <span className="text-xs font-black tracking-wide text-pc-yellow">
                               WIN
                             </span>
                           )}
-                          <span className="text-lg font-bold leading-tight text-pc-blue">
+                          <span className="max-w-[9rem] truncate text-[15px] font-bold leading-tight text-pc-blue sm:max-w-none sm:text-lg">
                             {item.player2Username ?? `#${item.player2OsuId ?? "-"}`}
                           </span>
                         </div>
                         <img
                           src={osuAvatarUrl(item.player2OsuId)}
                           alt=""
-                          className="h-14 w-14 rounded-full border-2 border-(--pc-border) object-cover"
+                          className="h-10 w-10 sm:h-14 sm:w-14 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
                         />
                       </div>
                     </div>

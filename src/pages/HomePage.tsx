@@ -596,7 +596,7 @@ export default function HomePage() {
                         <span className="line-clamp-1 text-xs font-bold text-(--pc-ink)">
                           {n.title || "未命名资讯"}
                         </span>
-                        {n.date && <span className="text-[10px] text-(--pc-faint)">{n.date}</span>}
+                        {n.date && <span className="text-[11px] text-(--pc-faint)">{n.date}</span>}
                       </Link>
                     ))
                   ) : (
@@ -700,8 +700,8 @@ export default function HomePage() {
 
       {/* ================= 窄屏：竖排 ================= */}
       <section className="xl:hidden">
-        <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-5 px-4 py-10">
-          <div className="-mb-8 w-full max-w-[320px] [&_svg]:h-auto [&_svg]:w-full sm:max-w-[380px]">
+        <div className="mx-auto flex w-full max-w-xl md:max-w-2xl lg:max-w-4xl flex-col items-center gap-5 px-4 py-8 md:py-12">
+          <div className="-mb-3 sm:-mb-8 w-full max-w-[320px] [&_svg]:h-auto [&_svg]:w-full sm:max-w-[380px]">
             <AnimatedLogo />
           </div>
 
@@ -733,14 +733,40 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="grid w-full grid-cols-2 gap-3">
-            {eventCards.map((c) => (
-              <Link key={c.to} to={c.to} className={cardBase}>
+          <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3">
+            {eventCards.map((c, i) => (
+              <Link
+                key={c.to}
+                to={c.to}
+                className={cn(cardBase, "min-h-14", i === eventCards.length - 1 && eventCards.length % 2 === 1 && "sm:col-span-1 col-span-2")}
+              >
                 <c.Icon className="h-6 w-6 shrink-0" style={{ color: c.color }} />
                 <span className="text-base font-bold text-(--pc-ink)">{c.label}</span>
               </Link>
             ))}
           </div>
+
+          {champion && (
+            <div className={cn(panelBase, "flex w-full items-center gap-3")}>
+              <img
+                src={champion.avatarUrl || osuAvatarUrl(champion.osuId)}
+                alt={champion.playerName}
+                loading="lazy"
+                className="h-12 w-12 shrink-0 rounded-xl border-2 border-(--pc-border) object-cover"
+              />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-bold text-(--pc-ink)">
+                  {champion.playerName}
+                </span>
+                <span className="flex items-center gap-1 text-[11px] text-(--pc-faint)">
+                  <History className="h-3 w-3" /> 上届卫冕冠军 · {champion.season.toUpperCase()}
+                </span>
+              </span>
+              <Badge variant="yellow" className="ml-auto shrink-0">
+                冠军
+              </Badge>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             {community.map((c) => (
@@ -749,7 +775,7 @@ export default function HomePage() {
                 href={c.href}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-3 py-1 text-xs font-bold text-(--pc-slate)"
+                className="min-h-8 rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-3.5 py-1.5 text-xs font-bold text-(--pc-slate)"
               >
                 {c.label}
               </a>
@@ -766,13 +792,13 @@ export default function HomePage() {
                 <Link
                   key={l.label}
                   to={l.to}
-                  className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs transition hover:bg-pc-primary/10"
+                  className="flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-sm transition hover:bg-pc-primary/10"
                 >
-                  <span>
-                    <span className="block font-bold text-(--pc-ink)">{l.label}</span>
-                    <span className="block text-[10px] text-(--pc-faint)">{l.desc}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-bold text-(--pc-ink)">{l.label}</span>
+                    <span className="block text-[11px] text-(--pc-faint)">{l.desc}</span>
                   </span>
-                  <ArrowUpRight className="h-3 w-3 text-(--pc-faint)" />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-(--pc-faint)" />
                 </Link>
               ))}
             </div>
@@ -794,7 +820,7 @@ export default function HomePage() {
                     <span className="block text-sm font-bold text-(--pc-ink)">
                       {n.title || "未命名资讯"}
                     </span>
-                    {n.date && <span className="text-[10px] text-(--pc-faint)">{n.date}</span>}
+                    {n.date && <span className="text-[11px] text-(--pc-faint)">{n.date}</span>}
                   </Link>
                 ))
               ) : (

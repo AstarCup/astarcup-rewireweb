@@ -7,9 +7,8 @@ import {
   History,
   LayoutDashboard,
   Map as MapIcon,
+  Menu,
   Newspaper,
-  PanelLeftClose,
-  PanelLeftOpen,
   Radio,
   Settings,
   Swords,
@@ -20,18 +19,9 @@ import {
 import { useApp } from "@/lib/app-context";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { EmptyState } from "@/components/paper/paper";
-import { cn } from "@/lib/utils";
-import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuItem,
-  NavigationMenuList,
-  NavigationMenuTrigger,
-} from "@/components/ui/navigation-menu";
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -79,56 +69,74 @@ type TabKey = (typeof TABS)[number]["key"];
 
 const TAB_MAP = new Map(TABS.map((t) => [t.key, t]));
 
-/** 移动端顶部导航：概览 / 选图 / 回放 / 比赛管理 ▾ / 房间加入 / 内容管理 / 设置 */
-const NAV: {
-  key: string;
-  label: string;
-  Icon: typeof Swords;
-  items?: TabKey[];
-}[] = [
-  { key: "overview", label: "概览", Icon: LayoutDashboard },
-  { key: "mappool", label: "选图", Icon: MapIcon },
-  { key: "replays", label: "回放", Icon: History },
-  {
-    key: "g-match",
-    label: "比赛管理",
-    Icon: Swords,
-    items: ["schedules", "matchups", "rooms", "referee", "users"],
-  },
-  { key: "streaming", label: "房间加入", Icon: Radio },
-  { key: "content", label: "内容管理", Icon: Newspaper },
-  { key: "settings", label: "设置", Icon: Settings },
-];
-
-/** 桌面端侧边栏分组 */
+/** 侧边栏分组（桌面静态侧栏与移动抽屉共用一份数据源，杜绝漏项） */
 const SIDEBAR_SECTIONS: { label?: string; items: TabKey[] }[] = [
   { items: ["overview", "mappool", "replays"] },
   { label: "比赛管理", items: ["schedules", "matchups", "rooms", "referee", "users"] },
   { items: ["streaming", "content", "stafflist", "tasks", "settings"] },
 ];
 
-const TRIGGER_BASE =
-  "border-2 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] hover:-translate-y-0.5 active:translate-y-0.5";
-const TRIGGER_ACTIVE =
-  "border-pc-primary bg-pc-primary text-pc-cream shadow-[3px_3px_0px_rgba(0,0,0,0.1)]";
-const TRIGGER_IDLE = "border-(--pc-border) bg-(--pc-white) text-(--pc-ink)";
-
 const STORAGE_KEY = "staff-dashboard-active-tab";
 
-/** 侧边栏收起/展开开关（侧边栏内与内容区标题前各一个） */
-function SidebarCollapseButton() {
-  const { open, toggleSidebar } = useSidebar();
+/** 打开侧滑管理菜单抽屉（全断点统一入口） */
+function StaffMenuButton() {
+  const { setMobileOpen } = useSidebar();
   return (
-    <Button
-      variant="outline"
-      size="icon"
-      className="h-9 w-9 shrink-0"
-      onClick={toggleSidebar}
-      title={open ? "收起侧边栏" : "展开侧边栏"}
-      aria-label={open ? "收起侧边栏" : "展开侧边栏"}
+    <button
+      type="button"
+      onClick={() => setMobileOpen(true)}
+      className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) px-4 text-sm font-bold text-(--pc-ink) shadow-[2px_2px_0px_rgba(0,0,0,0.06)] transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
+      aria-label="打开管理菜单"
     >
-      {open ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-    </Button>
+      <Menu className="h-4 w-4 text-pc-primary" />
+      管理菜单
+    </button>
+  );
+}
+
+/** 侧栏菜单：选中后自动收起抽屉 */
+function StaffSidebarMenu({
+  activeKey,
+  onSelect,
+}: {
+  activeKey: string;
+  onSelect: (key: TabKey) => void;
+}) {
+  const { setMobileOpen } = useSidebar();
+  const pick = (key: TabKey) => {
+    onSelect(key);
+    setMobileOpen(false);
+  };
+  return (
+    <SidebarContent>
+      {SIDEBAR_SECTIONS.map((section, index) => (
+        <div key={section.label ?? index}>
+          {index > 0 && <SidebarSeparator />}
+          <SidebarGroup>
+            {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {section.items.map((key) => {
+                  const t = TAB_MAP.get(key)!;
+                  return (
+                    <SidebarMenuItem key={key}>
+                      <SidebarMenuButton
+                        isActive={activeKey === key}
+                        onClick={() => pick(key)}
+                        className={section.label ? "pl-4" : undefined}
+                      >
+                        <t.Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t.label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </div>
+      ))}
+    </SidebarContent>
   );
 }
 
@@ -139,16 +147,12 @@ export default function StaffDashboardPage() {
   const [activeTab, setActiveTab] = useState<string>(
     () => localStorage.getItem(STORAGE_KEY) || "overview",
   );
-  const [navOpen, setNavOpen] = useState<string | null>(null);
-
-  const selectTab = (key: string) => {
+  const selectTab = (key: TabKey) => {
     setActiveTab(key);
-    setNavOpen(null);
     localStorage.setItem(STORAGE_KEY, key);
   };
 
   const active = TABS.find((t) => t.key === activeTab) ?? TABS[0];
-  const activeGroup = NAV.find((n) => n.items?.includes(active.key))?.key;
 
   if (loading) {
     return (
@@ -182,138 +186,30 @@ export default function StaffDashboardPage() {
 
   return (
     <SidebarProvider className="bg-(--pc-paper)">
-      {/* 桌面端：左侧边栏 */}
-      <Sidebar side="left">
-        <SidebarHeader>
-          <div className="flex items-center gap-2">
-            <SidebarCollapseButton />
-          </div>
+      {/* 侧边栏：全断点统一为侧滑抽屉（含全部 13 个 Tab），内容区始终全宽 */}
+      <Sidebar side="left" variant="sheet">
+        {/* 标题（避让抽屉右上角关闭按钮） */}
+        <SidebarHeader className="pr-14">
+          <span className="font-display block text-lg leading-tight font-black text-(--pc-ink)">
+            管理后台
+          </span>
         </SidebarHeader>
 
-        <SidebarContent>
-          {SIDEBAR_SECTIONS.map((section, index) => (
-            <div key={section.label ?? index}>
-              {index > 0 && <SidebarSeparator />}
-              <SidebarGroup>
-                {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {section.items.map((key) => {
-                      const t = TAB_MAP.get(key)!;
-                      return (
-                        <SidebarMenuItem key={key}>
-                          <SidebarMenuButton
-                            isActive={active.key === key}
-                            onClick={() => selectTab(key)}
-                            className={section.label ? "pl-4" : undefined}
-                          >
-                            <t.Icon className="h-4 w-4 shrink-0" />
-                            <span className="truncate">{t.label}</span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      );
-                    })}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </div>
-          ))}
-        </SidebarContent>
-
-        <SidebarFooter>
-          <Link
-            to="/"
-            className="flex h-9 items-center justify-center rounded-xl border-2 border-(--pc-border) bg-(--pc-white) text-xs font-bold text-(--pc-slate) transition-colors hover:border-pc-teal hover:text-pc-teal"
-          >
-            返回首页
-          </Link>
-        </SidebarFooter>
+        <StaffSidebarMenu activeKey={active.key} onSelect={selectTab} />
       </Sidebar>
 
       <SidebarInset>
-        <div className="w-full px-4 pt-8 pb-16 lg:px-8">
-          {/* 桌面端：页面标题栏（标题前含侧边栏开关，收起后可再展开） */}
-          <div className="mb-4 hidden items-center gap-2 lg:flex">
-            <SidebarCollapseButton />
-          </div>
-          {/* 移动端：顶栏（无站点导航时的返回入口） */}
-          <div className="mb-4 flex items-center justify-between lg:hidden">
+        <div className="w-full px-4 pt-6 pb-16 lg:px-8">
+          {/* 顶栏：打开管理菜单抽屉 + 返回入口；模块标题由各管理组件自己渲染，这里不重复 */}
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <StaffMenuButton />
             <Link
               to="/"
-              className="text-xs font-bold text-(--pc-slate) underline underline-offset-4 hover:text-pc-primary"
+              className="shrink-0 text-xs font-bold text-(--pc-slate) underline underline-offset-4 hover:text-pc-primary"
             >
               返回首页
             </Link>
           </div>
-
-          {/* 移动端：顶部导航菜单 */}
-          <NavigationMenu
-            value={navOpen}
-            onValueChange={(v) => setNavOpen(v as string | null)}
-            className="mb-4 lg:hidden"
-          >
-            <NavigationMenuList className="flex-wrap gap-2">
-              {NAV.map((entry) => {
-                if (!entry.items) {
-                  const { Icon } = entry;
-                  return (
-                    <NavigationMenuItem key={entry.key}>
-                      <button
-                        type="button"
-                        onClick={() => selectTab(entry.key)}
-                        className={cn(
-                          "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition-all duration-200",
-                          TRIGGER_BASE,
-                          active.key === entry.key ? TRIGGER_ACTIVE : TRIGGER_IDLE,
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                        {entry.label}
-                      </button>
-                    </NavigationMenuItem>
-                  );
-                }
-                const { Icon } = entry;
-                return (
-                  <NavigationMenuItem key={entry.key} value={entry.key}>
-                    <NavigationMenuTrigger
-                      className={cn(
-                        "whitespace-nowrap",
-                        TRIGGER_BASE,
-                        activeGroup === entry.key ? TRIGGER_ACTIVE : TRIGGER_IDLE,
-                      )}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {entry.label}
-                    </NavigationMenuTrigger>
-                    <NavigationMenuContent>
-                      <div className="grid w-56 gap-1 p-2">
-                        {entry.items.map((key) => {
-                          const t = TAB_MAP.get(key)!;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => selectTab(key)}
-                              className={cn(
-                                "flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-bold transition-colors",
-                                active.key === key
-                                  ? "bg-pc-primary/10 text-pc-primary"
-                                  : "text-(--pc-ink) hover:bg-pc-primary/10 hover:text-pc-primary",
-                              )}
-                            >
-                              <t.Icon className="h-4 w-4 shrink-0" />
-                              {t.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </NavigationMenuContent>
-                  </NavigationMenuItem>
-                );
-              })}
-            </NavigationMenuList>
-          </NavigationMenu>
 
           <div key={activeTab}>
             <ActiveComp />

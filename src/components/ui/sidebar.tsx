@@ -1,5 +1,8 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Slot } from "@radix-ui/react-slot";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_WIDTH = "15rem";
@@ -7,6 +10,9 @@ const SIDEBAR_WIDTH = "15rem";
 type SidebarContextProps = {
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** 移动端抽屉（sheet）的开合，与桌面侧栏的 open 状态相互独立 */
+  mobileOpen: boolean;
+  setMobileOpen: (open: boolean) => void;
   isMobile: boolean;
   toggleSidebar: () => void;
 };
@@ -33,15 +39,27 @@ function useIsMobile(breakpoint = 1024) {
   return isMobile;
 }
 
-function SidebarProvider({ children, className, ...props }: React.ComponentProps<"div">) {
-  const isMobile = useIsMobile();
+function SidebarProvider({
+  children,
+  className,
+  breakpoint = 1024,
+  ...props
+}: React.ComponentProps<"div"> & { breakpoint?: number }) {
+  const isMobile = useIsMobile(breakpoint);
   const [open, setOpen] = React.useState(true);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
 
-  const toggleSidebar = React.useCallback(() => setOpen((v) => !v), []);
+  const toggleSidebar = React.useCallback(() => {
+    if (isMobile) {
+      setMobileOpen((v) => !v);
+    } else {
+      setOpen((v) => !v);
+    }
+  }, [isMobile]);
 
   const context = React.useMemo<SidebarContextProps>(
-    () => ({ open, setOpen, isMobile, toggleSidebar }),
-    [open, isMobile, toggleSidebar],
+    () => ({ open, setOpen, mobileOpen, setMobileOpen, isMobile, toggleSidebar }),
+    [open, mobileOpen, isMobile, toggleSidebar],
   );
 
   return (
@@ -58,13 +76,177 @@ function SidebarProvider({ children, className, ...props }: React.ComponentProps
   );
 }
 
+/**
+ * 移动端侧栏面板：从屏幕侧边滑入的全高抽屉。
+ * 自绘浮层（非 modal dialog）：不搬移焦点、不劫持滚轮/触摸事件，
+ * 对 backdrop-filter sticky 头部与 vaul 拖拽等页面机制零干扰。
+ */
+function SidebarMobileSheet({
+  side,
+  open,
+  onOpenChange,
+  children,
+}: {
+  side: "left" | "right";
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const dragRef = React.useRef<{ x0: number; y0: number; dir: number } | null>(null);
+  /** 拖拽结束后抑制随之而来的 click，避免误触发面板里的链接/按钮 */
+  const draggedRef = React.useRef(false);
+
+  // 打开时锁定页面滚动，关闭时还原
+  React.useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  // ESC 关闭
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onOpenChange(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onOpenChange]);
+
+  // 向关闭方向拖拽面板可滑出关闭（带方向锁：横向位移明显大于竖向才接管手势）
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse") return;
+    dragRef.current = { x0: e.clientX, y0: e.clientY, dir: side === "left" ? -1 : 1 };
+    draggedRef.current = false;
+    e.currentTarget.style.transition = "none";
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    const el = panelRef.current;
+    if (!d || !el) return;
+    const dx = e.clientX - d.x0;
+    const dy = e.clientY - d.y0;
+    if (Math.abs(dy) > Math.abs(dx) * 1.5 && Math.abs(dy) > 8) {
+      // 判定为纵向滚动手势，让内容自己滚
+      dragRef.current = null;
+      el.style.transform = "";
+      el.style.transition = "";
+      return;
+    }
+    if (Math.abs(dx) > 6 && !draggedRef.current && e.pointerType !== "mouse") {
+      // 确认横向拖拽意图后才捕获指针：
+      // 若 pointerdown 即捕获，普通点击的目标会被重定向，链接就点不动了
+      draggedRef.current = true;
+      el.setPointerCapture(e.pointerId);
+    }
+    const clamped = d.dir === -1 ? Math.min(0, dx) : Math.max(0, dx);
+    el.style.transform = `translateX(${clamped}px)`;
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    const el = panelRef.current;
+    if (!d || !el) return;
+    const moved = (e.clientX - d.x0) * d.dir;
+    dragRef.current = null;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    el.style.transform = "";
+    el.style.transition = "";
+    if (moved > 72) onOpenChange(false);
+  };
+  // 捕获阶段拦截拖拽结束时派发的 click（onClickCapture 会先于子元素的 React onClick）
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  return createPortal(
+    <div
+      data-slot="sidebar-sheet"
+      className={cn("fixed inset-0 z-50", open ? "pointer-events-auto" : "pointer-events-none")}
+    >
+      {/* 遮罩 */}
+      <button
+        type="button"
+        aria-label="关闭菜单"
+        tabIndex={open ? 0 : -1}
+        onClick={() => onOpenChange(false)}
+        className={cn(
+          "absolute inset-0 cursor-default bg-(--pc-ink)/45 backdrop-blur-[1px] transition-opacity duration-200",
+          open ? "opacity-100" : "opacity-0",
+        )}
+      />
+      {/* 面板 */}
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="导航菜单"
+        aria-hidden={!open}
+        inert={!open}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClickCapture={onClickCapture}
+        style={{ "--sidebar-width": "min(18rem, 84vw)" } as React.CSSProperties}
+        className={cn(
+          "absolute inset-y-0 flex w-(--sidebar-width) flex-col bg-(--pc-white) paper-texture",
+          "shadow-[0_0_32px_rgba(0,0,0,0.22)] transition-transform duration-300 ease-out select-none",
+          side === "left"
+            ? "left-0 rounded-r-2xl border-r-2 border-(--pc-border)"
+            : "right-0 rounded-l-2xl border-l-2 border-(--pc-border)",
+          open
+            ? "translate-x-0"
+            : // 收起时多移出 40px：让面板连同 32px 投影完全离开视口，避免屏幕边缘残留暗影
+              side === "left"
+              ? "-translate-x-[calc(100%+40px)]"
+              : "translate-x-[calc(100%+40px)]",
+        )}
+      >
+        <button
+          type="button"
+          aria-label="关闭菜单"
+          onClick={() => onOpenChange(false)}
+          className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border-2 border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) transition-colors hover:text-pc-primary"
+        >
+          <X className="h-4 w-4" />
+        </button>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function Sidebar({
   side = "right",
+  variant = "static",
   className,
   children,
   ...props
-}: React.ComponentProps<"aside"> & { side?: "left" | "right" }) {
-  const { open } = useSidebar();
+}: React.ComponentProps<"aside"> & {
+  side?: "left" | "right";
+  /** static：桌面固定列 + 移动端自动抽屉；sheet：所有断点都用侧滑抽屉 */
+  variant?: "static" | "sheet";
+}) {
+  const { open, mobileOpen, setMobileOpen, isMobile } = useSidebar();
+
+  // 抽屉形态：移动端自动启用，或显式声明 variant="sheet" 时全断点启用
+  if (isMobile || variant === "sheet") {
+    return (
+      <SidebarMobileSheet side={side} open={mobileOpen} onOpenChange={setMobileOpen}>
+        {children}
+      </SidebarMobileSheet>
+    );
+  }
+
   return (
     <aside
       data-slot="sidebar"
@@ -164,7 +346,9 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
 }
 
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
-  return <li data-slot="sidebar-menu-item" className={cn("relative", className)} {...props} />;
+  return (
+    <li data-slot="sidebar-menu-item" className={cn("relative list-none", className)} {...props} />
+  );
 }
 
 const sidebarMenuButtonVariants = cva(
@@ -188,10 +372,13 @@ function SidebarMenuButton({
   className,
   isActive = false,
   size = "default",
+  asChild = false,
   ...props
-}: React.ComponentProps<"button"> & VariantProps<typeof sidebarMenuButtonVariants>) {
+}: React.ComponentProps<"button"> &
+  VariantProps<typeof sidebarMenuButtonVariants> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot : "button";
   return (
-    <button
+    <Comp
       data-slot="sidebar-menu-button"
       data-active={isActive}
       className={cn(sidebarMenuButtonVariants({ isActive, size }), className)}
@@ -217,10 +404,12 @@ function SidebarMenuSubItem({ className, ...props }: React.ComponentProps<"li">)
 function SidebarMenuSubButton({
   className,
   isActive = false,
+  asChild = false,
   ...props
-}: React.ComponentProps<"button"> & { isActive?: boolean }) {
+}: React.ComponentProps<"button"> & { isActive?: boolean; asChild?: boolean }) {
+  const Comp = asChild ? Slot : "button";
   return (
-    <button
+    <Comp
       data-slot="sidebar-menu-sub-button"
       data-active={isActive}
       className={cn(

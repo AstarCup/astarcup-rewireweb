@@ -137,6 +137,24 @@
   background: transparent;
 }
 
+.prose-article .table-scroll {
+  margin: 1rem 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--pc-border);
+  border-radius: 0.75rem;
+}
+
+.prose-article .table-scroll table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* 无 class 包裹的表格（旧缓存 HTML）兜底：不裁切，改为可横向滚动 */
 .prose-article table {
   width: 100%;
   border-collapse: collapse;

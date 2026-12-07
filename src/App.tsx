@@ -36,7 +36,7 @@ function PageFallback() {
 
 function PublicLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-(--pc-paper) paper-texture">
+    <div className="flex min-h-dvh flex-col bg-(--pc-paper) paper-texture">
       <ScrollToTop />
       <Navbar />
       <main className="flex-1">

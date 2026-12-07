@@ -21,7 +21,7 @@ export default function NewsPage() {
         <div className="space-y-5">
           {newsItems.map((item) => (
             <Link key={item.slug} to={`/news/${item.slug}`} className="block">
-              <Card className="p-6">
+              <Card className="p-4 sm:p-6">
                 <Badge variant="yellow" className="mb-3">
                   {item.date ? formatDate(item.date) : "即将发布"}
                 </Badge>

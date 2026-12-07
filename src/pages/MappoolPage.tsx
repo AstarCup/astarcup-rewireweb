@@ -164,7 +164,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
                   href={sayobotUrl(map)}
                   target="_blank"
                   rel="noreferrer"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
                 >
                   <Download className="h-3.5 w-3.5" />
                 </a>
@@ -179,7 +179,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
                   href={osuLink(map)}
                   target="_blank"
                   rel="noreferrer"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
                 >
                   <Globe className="h-3.5 w-3.5" />
                 </a>
@@ -194,7 +194,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
                   href={`osu://b/${map.beatmapId}`}
                   aria-label={`在 osu! 客户端打开谱面 ${map.beatmapId}`}
                   title="在 osu! 客户端打开"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -214,7 +214,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
               <HoverCardTrigger asChild>
                 <button
                   onClick={copyBid}
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
                 >
                   <Clipboard className="h-3.5 w-3.5" />
                 </button>
@@ -231,7 +231,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
         <p className="text-xs text-(--pc-faint)">
           [{map.version}] by {map.creator ?? "-"}
         </p>
-        <div className="mt-3 grid grid-cols-4 gap-1.5">
+        <div className="mt-3 grid grid-cols-2 min-[400px]:grid-cols-4 gap-1.5">
           {statCell("CS", fmt(map.cs))}
           {statCell("AR", fmt(map.ar))}
           {statCell("OD", fmt(map.od))}
@@ -509,7 +509,7 @@ export default function MappoolPage() {
                   setSeason(v);
                 }}
               >
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-36 min-[375px]:w-40">
                   <SelectValue placeholder="选择赛季" />
                 </SelectTrigger>
                 <SelectContent>
@@ -530,7 +530,7 @@ export default function MappoolPage() {
                   setCategory(v);
                 }}
               >
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-36 min-[375px]:w-40">
                   <SelectValue placeholder="选择轮次" />
                 </SelectTrigger>
                 <SelectContent>

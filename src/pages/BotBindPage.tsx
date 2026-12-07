@@ -111,7 +111,7 @@ export default function BotBindPage() {
 
   if (loading || !tokenReady) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <LoadingBlock label="加载绑定信息…" />
       </div>
     );
@@ -119,7 +119,7 @@ export default function BotBindPage() {
 
   if (!token) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export default function BotBindPage() {
 
   if (!user) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -174,7 +174,7 @@ export default function BotBindPage() {
 
   if (confirm.data) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -210,7 +210,7 @@ export default function BotBindPage() {
 
   if (inspect.loading) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <LoadingBlock label="校验绑定链接…" />
       </div>
     );
@@ -218,7 +218,7 @@ export default function BotBindPage() {
 
   if (inspect.error || !inspect.data) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -242,7 +242,7 @@ export default function BotBindPage() {
 
   const info = inspect.data;
   return (
-    <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+    <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -254,24 +254,24 @@ export default function BotBindPage() {
         <CardContent className="space-y-4">
           <div className="space-y-2 rounded-xl bg-(--pc-paper) px-4 py-3 text-sm">
             <div className="flex items-start justify-between gap-3">
-              <span className="text-(--pc-faint)">平台账号</span>
-              <span className="text-right font-bold text-(--pc-ink)">
+              <span className="shrink-0 text-(--pc-faint)">平台账号</span>
+              <span className="min-w-0 max-w-[70%] text-right font-bold break-words text-(--pc-ink)">
                 {platformLabel(info.platform)}
                 <br />
-                {platformUserLabel(info.platform, info.platformUserId)}
+                <span className="break-all">{platformUserLabel(info.platform, info.platformUserId)}</span>
               </span>
             </div>
             <div className="flex items-start justify-between gap-3">
-              <span className="text-(--pc-faint)">绑定到</span>
-              <span className="text-right font-bold text-(--pc-ink)">
+              <span className="shrink-0 text-(--pc-faint)">绑定到</span>
+              <span className="min-w-0 max-w-[70%] text-right font-bold break-words text-(--pc-ink)">
                 {info.username}
                 <br />
                 <span className="text-xs font-normal text-(--pc-faint)">osu! ID {info.osuId}</span>
               </span>
             </div>
             <div className="flex items-start justify-between gap-3">
-              <span className="text-(--pc-faint)">链接有效期</span>
-              <span className="text-right text-(--pc-slate)">{formatDateTime(info.expiresAt)}</span>
+              <span className="shrink-0 text-(--pc-faint)">链接有效期</span>
+              <span className="min-w-0 text-right text-(--pc-slate)">{formatDateTime(info.expiresAt)}</span>
             </div>
           </div>
 

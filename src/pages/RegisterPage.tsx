@@ -52,7 +52,7 @@ export default function RegisterPage() {
   // Logged in state
   if (user) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
+      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
         <Logo full />
         <Card className="mt-8">
           <CardHeader>
@@ -83,7 +83,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-16 md:px-8">
+    <div className="mx-auto max-w-xl px-4 py-8 md:px-8 md:py-16">
       <div className="flex justify-center">
         <Logo full />
       </div>

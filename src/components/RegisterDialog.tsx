@@ -193,7 +193,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
           <DialogTitle>比赛报名确认</DialogTitle>
           <DialogDescription>提交后需等待管理员审核通过。</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[65vh] gap-4 overflow-y-auto pr-1">
+        <div className="grid max-h-[52dvh] gap-4 overflow-y-auto overscroll-contain pr-1">
           {alreadyRegistered && (
             <p className="rounded-xl bg-pc-teal/10 p-3 text-sm font-bold text-(--pc-ink)">
               当前报名状态：{REG_STATUS_LABEL[regStatus] ?? regStatus}，无需重复报名。
@@ -261,7 +261,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                       value={skills[f.key]}
                       onChange={(e) => setSkills((prev) => ({ ...prev, [f.key]: e.target.value }))}
                       placeholder="0-10"
-                      className="h-9 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
+                      className="h-11 sm:h-9 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-[16px] sm:text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
                     />
                   </label>
                 ))}
@@ -283,7 +283,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                     type="text"
                     value={customKey}
                     onChange={(e) => handleCustomKey(e.target.value)}
-                    className={`h-9 w-full rounded-lg border-2 bg-(--pc-white) px-3 pr-8 text-sm text-(--pc-ink) outline-none ${
+                    className={`h-11 sm:h-9 w-full rounded-lg border-2 bg-(--pc-white) px-3 pr-8 text-[16px] sm:text-sm text-(--pc-ink) outline-none ${
                       customKeyState === "invalid"
                         ? "border-pc-primary"
                         : customKeyState === "valid"
@@ -335,7 +335,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
               value={qq}
               onChange={(e) => setQq(e.target.value)}
               placeholder="请输入 QQ 号"
-              className="mt-3 h-9 w-full rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
+              className="mt-3 h-11 sm:h-9 w-full rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-[16px] sm:text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
             />
           </div>
 
@@ -344,7 +344,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
               type="checkbox"
               checked={regAgreed}
               onChange={(e) => setRegAgreed(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-pc-primary"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-pc-primary"
             />
             <span className="text-xs leading-relaxed text-(--pc-slate)">
               我已阅读并了解{" "}

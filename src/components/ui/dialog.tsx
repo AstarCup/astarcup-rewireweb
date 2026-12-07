@@ -35,8 +35,10 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border-2 border-(--pc-border) " +
-          "bg-(--pc-paper) p-6 rounded-2xl shadow-[6px_6px_0px_rgba(0,0,0,0.14)] rotate-[0.5deg] paper-texture " +
+        "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-1.5rem)] max-w-lg " +
+          "max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain " +
+          "-translate-x-1/2 -translate-y-1/2 gap-4 border-2 border-(--pc-border) " +
+          "bg-(--pc-paper) p-4 sm:p-6 rounded-2xl shadow-[6px_6px_0px_rgba(0,0,0,0.14)] rotate-[0.5deg] paper-texture " +
           "duration-200 data-[state=open]:animate-in",
         className,
       )}

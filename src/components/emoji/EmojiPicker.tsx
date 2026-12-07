@@ -58,7 +58,7 @@ export default function EmojiPicker({ open, onOpenChange, onPick }: EmojiPickerP
         </DialogHeader>
 
         {/* 表情网格 */}
-        <div className="h-[380px] min-w-0 overflow-y-auto rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-2">
+        <div className="h-[min(380px,50dvh)] min-w-0 overflow-y-auto overscroll-contain rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-2">
           <div className="grid min-w-0 grid-cols-[repeat(5,minmax(0,1fr))] gap-1.5 sm:grid-cols-[repeat(6,minmax(0,1fr))]">
             {list.map((emoji) => (
               <button

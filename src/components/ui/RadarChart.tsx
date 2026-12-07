@@ -50,7 +50,7 @@ export default function RadarChart({ skills, size = 260, className }: RadarChart
       viewBox="-20 -20 240 240"
       width={size}
       height={size}
-      className={cn("block", className)}
+      className={cn("block h-auto max-w-full", className)}
       role="img"
       aria-label="技能雷达图"
     >

@@ -331,7 +331,7 @@ function PlayerCard({
                           e.stopPropagation();
                           onDeleteSticker(s);
                         }}
-                        className="absolute -right-1 -top-1 hidden h-4 w-4 place-items-center rounded-full bg-(--pc-ink) text-white group-hover/sticker:grid hover:bg-pc-primary"
+                        className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-(--pc-ink) text-white group-hover/sticker:grid hover:bg-pc-primary max-md:h-7 max-md:w-7 max-md:-right-2 max-md:-top-2"
                       >
                         <X className="h-2.5 w-2.5" />
                       </button>
@@ -351,7 +351,7 @@ function PlayerCard({
                 e.stopPropagation();
                 onAddSticker(player);
               }}
-              className="absolute right-2 top-11 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-white)/90 text-(--pc-slate) shadow-[1px_1px_0_rgba(0,0,0,0.08)] backdrop-blur-sm group-hover:grid hover:border-pc-primary hover:text-pc-primary max-md:grid"
+              className="absolute right-2 top-11 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-white)/90 text-(--pc-slate) shadow-[1px_1px_0_rgba(0,0,0,0.08)] backdrop-blur-sm group-hover:grid hover:border-pc-primary hover:text-pc-primary max-md:grid max-md:h-9 max-md:w-9"
             >
               <SmilePlus className="h-4 w-4" />
             </button>
@@ -556,7 +556,7 @@ export default function RegistrationsPage() {
               </span>
             </Button>
           ))}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2 max-md:ml-0 max-md:w-full max-md:justify-between">
             <Label className="text-xs text-(--pc-faint)">赛季</Label>
             <Select value={season ?? ""} onValueChange={setSeason}>
               <SelectTrigger className="w-32">
@@ -606,7 +606,7 @@ export default function RegistrationsPage() {
         <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
           {selected && (
             <DialogContent
-              className="max-h-[85vh] max-w-4xl overflow-y-auto p-0"
+              className="max-h-[85dvh] max-w-4xl overflow-y-auto p-0"
               closeClassName="border-2 border-(--pc-border) bg-(--pc-white) p-2 opacity-100 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] hover:-translate-y-0.5"
             >
               {/* 顶部封面 + 头像 + 名字/地区 + 右上操作 */}
@@ -623,7 +623,7 @@ export default function RegistrationsPage() {
                       : undefined
                   }
                 />
-                <div className="absolute right-14 top-4 flex flex-wrap items-center justify-end gap-2">
+                <div className="absolute right-14 top-4 flex max-w-[60vw] flex-wrap items-center justify-end gap-2 md:max-w-none">
                   <Button asChild variant="outline" size="sm">
                     <a href={site.urls.osuUser(selected.osuId)} target="_blank" rel="noreferrer">
                       <ExternalLink className="h-4 w-4" />
@@ -632,7 +632,7 @@ export default function RegistrationsPage() {
                   </Button>
                 </div>
 
-                <div className="relative -mt-12 flex items-end gap-4 px-6">
+                <div className="relative -mt-12 flex items-end gap-3 px-4 sm:gap-4 md:px-6">
                   <UserAvatar
                     username={selected.username}
                     avatarUrl={selected.avatarUrl}
