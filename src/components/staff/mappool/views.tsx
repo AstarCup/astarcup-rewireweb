@@ -80,9 +80,6 @@ function MapContextMenu({
             <ContextMenuSeparator />
           </>
         )}
-        <ContextMenuItem onSelect={() => actions.onToggleApproved(map)}>
-          {map.approved ? "取消审核" : "通过审核"}
-        </ContextMenuItem>
         <ContextMenuItem onSelect={() => actions.onTogglePadding(map)}>
           {map.padding ? "取消审图" : "标为审图"}
         </ContextMenuItem>
