@@ -887,57 +887,8 @@ export default function MapSelectionManagement() {
         </HoverCard>
       </div>
 
-      {/* 视图切换 / 统计：不吸顶，随页面滚动 */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:flex-none">
-          {(["card", "table"] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors sm:flex-none",
-                view === v
-                  ? "bg-pc-blue text-pc-cream"
-                  : "bg-transparent text-(--pc-slate) hover:text-(--pc-ink)",
-              )}
-            >
-              {v === "card" ? (
-                <LayoutGrid className="h-4 w-4" />
-              ) : (
-                <LayoutList className="h-4 w-4" />
-              )}
-              {v === "card" ? "卡片" : "列表"}
-            </button>
-          ))}
-        </div>
-        <HoverCard openDelay={150} closeDelay={0}>
-          <HoverCardTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setStatsOpen(true)}
-              className="h-10 shrink-0 gap-1.5"
-            >
-              <BarChart3 className="h-4 w-4" />
-              统计
-            </Button>
-          </HoverCardTrigger>
-          <HoverCardContent side="bottom" align="end" className="w-auto p-0">
-            {statRows.length > 0 ? (
-              <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3">
-                {statRows.map((r) => (
-                  <StageStatCard key={r.category} row={r} />
-                ))}
-              </div>
-            ) : (
-              <p className="p-4 text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
-            )}
-          </HoverCardContent>
-        </HoverCard>
-      </div>
-
-      {/* 第二行：筛选条件（移动端两列网格，统计按钮独占一行） */}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+      {/* 筛选条件（移动端两列网格） */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
           <Select
@@ -1010,6 +961,55 @@ export default function MapSelectionManagement() {
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      {/* 视图切换 / 统计：不吸顶，随页面滚动 */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:flex-none">
+          {(["card", "table"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors sm:flex-none",
+                view === v
+                  ? "bg-pc-blue text-pc-cream"
+                  : "bg-transparent text-(--pc-slate) hover:text-(--pc-ink)",
+              )}
+            >
+              {v === "card" ? (
+                <LayoutGrid className="h-4 w-4" />
+              ) : (
+                <LayoutList className="h-4 w-4" />
+              )}
+              {v === "card" ? "卡片" : "列表"}
+            </button>
+          ))}
+        </div>
+        <HoverCard openDelay={150} closeDelay={0}>
+          <HoverCardTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStatsOpen(true)}
+              className="h-10 shrink-0 gap-1.5"
+            >
+              <BarChart3 className="h-4 w-4" />
+              统计
+            </Button>
+          </HoverCardTrigger>
+          <HoverCardContent side="bottom" align="end" className="w-auto p-0">
+            {statRows.length > 0 ? (
+              <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3">
+                {statRows.map((r) => (
+                  <StageStatCard key={r.category} row={r} />
+                ))}
+              </div>
+            ) : (
+              <p className="p-4 text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
+            )}
+          </HoverCardContent>
+        </HoverCard>
       </div>
 
       {/* Summary：已选数量显示在左下浮动全选按钮角标上 */}
