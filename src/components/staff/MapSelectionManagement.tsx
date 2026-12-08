@@ -649,8 +649,9 @@ export default function MapSelectionManagement() {
               <DialogTitle>添加选图</DialogTitle>
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
             </DialogHeader>
-            <div className="grid gap-3 overflow-y-auto pr-1 max-h-[62vh]">
-              <div className="grid grid-cols-3 gap-3">
+            <div className="grid min-w-0 gap-3 overflow-y-auto pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
+              {/* 移动端单列，彻底避免 Select 被挤到屏幕外 */}
+              <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-3">
                 <div className="grid gap-1.5">
                   <Label>赛季</Label>
                   <Select value={addSeason} onValueChange={setAddSeason}>
@@ -698,8 +699,8 @@ export default function MapSelectionManagement() {
                   </Select>
                 </div>
               </div>
-              <div className="flex items-end gap-2">
-                <div className="flex-1 grid gap-1.5">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 flex-1 basis-full grid gap-1.5 min-[768px]:basis-auto">
                   <Label>谱面链接</Label>
                   <Input
                     value={bmUrl}
@@ -710,7 +711,12 @@ export default function MapSelectionManagement() {
                     placeholder="https://osu.ppy.sh/b/..."
                   />
                 </div>
-                <Button variant="teal" onClick={parseUrl} disabled={parseBusy || !bmUrl.trim()}>
+                <Button
+                  variant="teal"
+                  onClick={parseUrl}
+                  disabled={parseBusy || !bmUrl.trim()}
+                  className="w-full min-[768px]:w-auto"
+                >
                   {parseBusy ? "解析中…" : "解析"}
                 </Button>
               </div>
@@ -718,7 +724,7 @@ export default function MapSelectionManagement() {
                 <div className="grid gap-1.5">
                   <Label>选择难度</Label>
                   <Select value={picked} onValueChange={setPicked}>
-                    <SelectTrigger>
+                    <SelectTrigger className="w-full min-w-0">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -737,10 +743,10 @@ export default function MapSelectionManagement() {
                     <img
                       src={pickedInfo.cover_url}
                       alt={pickedInfo.title}
-                      className="h-16 w-28 shrink-0 rounded-lg object-cover"
+                      className="h-14 w-20 shrink-0 rounded-lg object-cover min-[768px]:h-16 min-[768px]:w-28"
                     />
                   ) : (
-                    <div className="grid h-16 w-28 shrink-0 place-items-center rounded-lg bg-pc-yellow/30 text-xs font-bold text-(--pc-ink)">
+                    <div className="grid h-14 w-20 shrink-0 place-items-center rounded-lg bg-pc-yellow/30 text-xs font-bold text-(--pc-ink) min-[768px]:h-16 min-[768px]:w-28">
                       无封面
                     </div>
                   )}
@@ -761,16 +767,16 @@ export default function MapSelectionManagement() {
                 </div>
               )}
               {duplicateInfo && (
-                <p className="rounded-xl border-2 border-pc-yellow bg-pc-yellow/20 px-3 py-2 text-xs font-bold text-(--pc-ink)">
+                <p className="break-words rounded-xl border-2 border-pc-yellow bg-pc-yellow/20 px-3 py-2 text-xs font-bold text-(--pc-ink)">
                   ⚠ 检测到重复选图：{duplicateInfo}
                 </p>
               )}
               {pickedInfo && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
+                <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
+                  <div className="grid min-w-0 gap-1.5">
                     <Label>MOD</Label>
                     <Select value={mods} onValueChange={setMods}>
-                      <SelectTrigger>
+                      <SelectTrigger className="w-full min-w-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -782,7 +788,7 @@ export default function MapSelectionManagement() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-1.5">
+                  <div className="grid min-w-0 gap-1.5">
                     <Label>MOD 位置</Label>
                     <Input value={modPosition} onChange={(e) => setModPosition(e.target.value)} />
                   </div>
@@ -790,7 +796,7 @@ export default function MapSelectionManagement() {
               )}
               {pickedInfo && (
                 <>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 gap-2 min-[768px]:grid-cols-4">
                     {STAT_FIELDS.map((f) => (
                       <div key={f.key} className="grid gap-1.5">
                         <Label>{f.label}</Label>
@@ -803,8 +809,8 @@ export default function MapSelectionManagement() {
                       </div>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="grid gap-1.5">
+                  <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
+                    <div className="grid min-w-0 gap-1.5">
                       <Label>自定义 Mod 名（可选）</Label>
                       <Input
                         value={customModName}
@@ -846,11 +852,18 @@ export default function MapSelectionManagement() {
                 />
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="mt-3 max-[767px]:grid max-[767px]:grid-cols-2">
               <DialogClose asChild>
-                <Button variant="outline">取消</Button>
+                <Button variant="outline" className="max-[767px]:w-full">
+                  取消
+                </Button>
               </DialogClose>
-              <Button variant="primary" onClick={addSelection} disabled={busy === "add"}>
+              <Button
+                variant="primary"
+                onClick={addSelection}
+                disabled={busy === "add"}
+                className="max-[767px]:w-full"
+              >
                 {busy === "add" ? "提交中…" : "添加"}
               </Button>
             </DialogFooter>

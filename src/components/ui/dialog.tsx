@@ -120,7 +120,7 @@ const DialogContent = React.forwardRef<
           {/* 内容滚动区：data-vaul-no-drag 让触摸滚动归内容，抽屉只从把手拖拽关闭 */}
           <div
             data-vaul-no-drag
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-4"
+            className="flex w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-4 [&>*]:min-w-0"
           >
             {children}
           </div>
