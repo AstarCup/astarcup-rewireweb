@@ -145,7 +145,7 @@ export function MapTableView({
                 );
               })()}
             </div>
-            <PaperTable minWidth={1240} fixed>
+            <PaperTable minWidth={1320} fixed>
               <Thead>
                 <tr
                   className="[&_th]:text-inherit"
@@ -156,6 +156,7 @@ export function MapTableView({
                   <Th className="w-24">封面</Th>
                   <Th>歌曲</Th>
                   <Th className="w-36">谱师</Th>
+                  <Th className="w-28">选图人</Th>
                   <Th className="w-16">★</Th>
                   <Th className="w-14">AR</Th>
                   <Th className="w-14">CS</Th>
@@ -195,7 +196,10 @@ export function MapTableView({
                           title="点击复制 BID"
                           className="cursor-pointer px-3 py-2.5 font-mono text-xs text-pc-primary transition-colors hover:bg-(--pc-paper)"
                         >
-                          {m.beatmapId}
+                          <span className="flex items-center gap-1.5">
+                            {m.beatmapId}
+                            <Clipboard className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
+                          </span>
                         </td>
                         <td className="min-w-15 px-3 py-2.5">
                           <div className="relative inline-block">
@@ -269,6 +273,27 @@ export function MapTableView({
                           <span className="block truncate" title={m.creator ?? "-"}>
                             {m.creator ?? "-"}
                           </span>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {m.selectedBy || m.selectedByUsername || osuAvatarUrl(m.selectedBy) ? (
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <UserAvatar
+                                username={m.selectedByUsername || m.selectedBy}
+                                avatarUrl={m.selectedByAvatar}
+                                osuId={m.selectedBy || undefined}
+                                className="h-6 w-6 shrink-0"
+                                fallbackClassName="bg-pc-yellow/30 text-[9px] font-bold text-(--pc-ink)"
+                              />
+                              <span
+                                className="min-w-0 truncate text-xs text-(--pc-slate)"
+                                title={(m.selectedByUsername || m.selectedBy) ?? ""}
+                              >
+                                {m.selectedByUsername || m.selectedBy || "-"}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-(--pc-faint)">-</span>
+                          )}
                         </td>
                         <td
                           className="px-3 py-2.5 font-sans font-bold"
