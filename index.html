@@ -10,20 +10,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Astracup — 星域来了" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#fdf6ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#17130e" media="(prefers-color-scheme: dark)" />
+    <!-- 沉浸式状态栏/地址栏颜色：由脚本按当前主题动态设置（亮 #fdf6ee / 暗 #17130e） -->
+    <meta name="theme-color" content="#fdf6ee" />
     <meta property="og:title" content="Astracup" />
     <meta property="og:description" content="Astracup — 星域来了" />
     <meta property="og:type" content="website" />
     <title>Astracup</title>
     <script>
       (function () {
+        var dark = false;
         try {
           var t = localStorage.getItem("theme");
-          if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-            document.documentElement.classList.add("dark");
-          }
+          dark = t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
         } catch (e) {}
+        // 沉浸式颜色与初始主题保持一致，避免首屏闪白/闪黑
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#17130e" : "#fdf6ee");
       })();
     </script>
   </head>

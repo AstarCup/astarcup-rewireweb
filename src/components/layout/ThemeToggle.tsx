@@ -7,6 +7,10 @@ export default function ThemeToggle({ borderless = false }: { borderless?: boole
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
+    // 同步沉浸式状态栏 / 地址栏颜色，跟随应用主题（亮 #fdf6ee / 暗 #17130e）
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#17130e" : "#fdf6ee");
     try {
       localStorage.setItem("theme", dark ? "dark" : "light");
     } catch {
