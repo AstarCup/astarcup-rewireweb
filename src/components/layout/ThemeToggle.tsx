@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export default function ThemeToggle() {
+export default function ThemeToggle({ borderless = false }: { borderless?: boolean }) {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   useEffect(() => {
@@ -17,7 +18,12 @@ export default function ThemeToggle() {
     <button
       onClick={() => setDark((d) => !d)}
       aria-label="切换深色模式"
-      className="grid h-10 w-10 place-items-center rounded-xl border-2 border-(--pc-border) bg-(--pc-white) text-(--pc-slate) shadow-[2px_2px_0px_rgba(0,0,0,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)"
+      className={cn(
+        "grid place-items-center rounded-xl text-(--pc-slate) transition-all duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)",
+        borderless
+          ? "h-11 w-11"
+          : "h-10 w-10 border-2 border-(--pc-border) bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]",
+      )}
     >
       {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
     </button>

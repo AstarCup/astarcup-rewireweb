@@ -7,7 +7,7 @@ import { cn, fmt } from "@/lib/utils";
 import { hub, invokeHub, type RefMod, type RefRoomState } from "@/lib/ref";
 import { poolMapMods } from "@/lib/mappool";
 import ModPicker from "@/components/referee/ModPicker";
-import { MOD_COLORS, MOD_DISPLAY, modBase } from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase } from "@/lib/mods";
 import {
   CATEGORY_LABEL,
   CATEGORY_OPTIONS,
@@ -332,8 +332,8 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
                 <div key={group.mod} className="mb-3 last:mb-0">
                   <div className="mb-1.5 flex items-center gap-2 px-1">
                     <span
-                      className="rounded-lg px-2 py-0.5 text-[11px] font-bold text-white shadow-[2px_2px_0px_rgba(0,0,0,0.1)]"
-                      style={{ backgroundColor: MOD_COLORS[group.mod] ?? "#666" }}
+                      className="rounded-lg px-2 py-0.5 text-[11px] font-bold shadow-[2px_2px_0px_rgba(0,0,0,0.1)]"
+                      style={modBadgeStyle(MOD_COLORS[group.mod])}
                     >
                       {MOD_DISPLAY[group.mod] ?? group.mod}
                     </span>
@@ -363,8 +363,8 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
                           <span className="h-9 w-16 shrink-0 rounded-md border-2 border-dashed border-(--pc-border) bg-(--pc-paper)" />
                         )}
                         <span
-                          className="w-14 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-bold text-white"
-                          style={{ backgroundColor: MOD_COLORS[modBase(m)] ?? "#666" }}
+                          className="w-14 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-bold"
+                          style={modBadgeStyle(MOD_COLORS[modBase(m)])}
                         >
                           {slotLabel(m)}
                         </span>

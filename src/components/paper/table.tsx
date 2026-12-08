@@ -6,10 +6,13 @@ export function PaperTable({
   minWidth = 720,
   children,
   className,
+  fixed = false,
 }: {
   minWidth?: number;
   children: ReactNode;
   className?: string;
+  /** 固定列宽（table-layout: fixed），列宽由表头 Th 的宽度决定，内容不撑开表格 */
+  fixed?: boolean;
 }) {
   return (
     <div
@@ -18,7 +21,10 @@ export function PaperTable({
         className,
       )}
     >
-      <table className="w-full text-left text-sm" style={{ minWidth }}>
+      <table
+        className={cn("w-full text-left text-sm", fixed && "table-fixed")}
+        style={{ minWidth }}
+      >
         {children}
       </table>
     </div>

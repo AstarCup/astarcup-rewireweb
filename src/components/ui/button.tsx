@@ -16,7 +16,7 @@ const buttonVariants = cva(
           "bg-(--pc-white) text-foreground border-2 border-pc-ink shadow-[3px_3px_0px_rgba(0,0,0,0.1)] hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]",
         teal: "bg-pc-teal text-pc-cream shadow-[3px_3px_0px_rgba(0,0,0,0.1)] hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]",
         yellow:
-          "bg-pc-yellow text-(--pc-ink) shadow-[3px_3px_0px_rgba(0,0,0,0.1)] hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]",
+          "bg-pc-yellow text-(--pc-on-light) shadow-[3px_3px_0px_rgba(0,0,0,0.1)] hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]",
         outline:
           "border-2 border-(--pc-border) bg-(--pc-white) text-foreground shadow-[2px_2px_0px_rgba(0,0,0,0.06)] hover:shadow-[4px_4px_0px_rgba(0,0,0,0.1)]",
         ghost: "text-foreground hover:bg-secondary/60 hover:-translate-y-0 active:translate-y-0",

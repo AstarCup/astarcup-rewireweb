@@ -53,6 +53,9 @@
   /* 强调色上的固定“纸色”文字（明/暗均保持） */
   --pc-cream: #fdf6ee;
 
+  /* 亮色块（黄底等）上的固定深色文字：暗色主题下 --pc-ink 会变浅，用这个保持深色、保证对比度 */
+  --pc-on-light: #2d2d2d;
+
   /* 动画速度倍率（AnimatedLogo 等使用 calc(time * var(--anim-scale))） */
   --anim-scale: 1;
 }

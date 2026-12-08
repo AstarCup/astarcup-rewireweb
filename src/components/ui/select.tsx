@@ -14,10 +14,12 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-10 w-full items-center justify-between rounded-xl bg-(--pc-white) px-3 py-3 text-sm text-foreground " +
+      "flex min-h-10 h-auto w-full min-w-0 items-center justify-between rounded-xl bg-(--pc-white) px-3 py-2 text-sm text-foreground " +
         "border-2 border-(--pc-border) transition-all duration-200 " +
         "focus:border-pc-primary focus:outline-none focus:shadow-[0_0_0_3px_rgba(232,93,117,0.15)] " +
-        "disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+        "disabled:cursor-not-allowed disabled:opacity-50 " +
+        // 选中值最多两行：长曲名换行显示而不是单行 nowrap 把弹窗撑宽
+        "[&>span]:min-w-0 [&>span]:line-clamp-2 [&>span]:break-words",
       className,
     )}
     {...props}
@@ -110,7 +112,8 @@ const SelectItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex w-full cursor-default select-none items-center rounded-lg py-1.5 pl-2 pr-8 text-sm font-sans " +
-        "outline-none focus:bg-pc-primary/10 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "outline-none focus:bg-pc-primary/10 focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 " +
+        "[&>span]:min-w-0 [&>span]:line-clamp-2 [&>span]:break-words",
       className,
     )}
     {...props}

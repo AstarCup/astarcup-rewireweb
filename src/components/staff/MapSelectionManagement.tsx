@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckSquare, LayoutGrid, LayoutList, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BarChart3,
+  CheckSquare,
+  LayoutGrid,
+  LayoutList,
+  Plus,
+  Search,
+  SkipForward,
+} from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
@@ -57,6 +65,8 @@ import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/h
 import { MOD_DISPLAY, modBase } from "@/lib/mods";
 import { StageStatCard, STAT_FIELDS } from "./mappool/stats";
 import { CommentDialog, BatchApproveDialog, AdjustStatsDialog } from "./mappool/dialogs";
+import ModPositionPicker from "./mappool/ModPositionPicker";
+import ModToggle from "./mappool/ModToggle";
 import { groupMaps } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
 
@@ -337,6 +347,18 @@ export default function MapSelectionManagement() {
     ];
   }, [data]);
 
+  // 快速跳转：在当前已显示的 MOD 分组之间循环滚动定位（不改筛选）
+  const modSections = useMemo(() => groups.map((g) => g.mod), [groups]);
+  const jumpModRef = useRef(-1);
+  const cycleMod = () => {
+    if (modSections.length === 0) return;
+    const next = (jumpModRef.current + 1) % modSections.length;
+    jumpModRef.current = next;
+    document
+      .getElementById(`mod-section-${modSections[next]}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const paddingCount = data?.filter((m) => m.padding).length ?? 0;
 
   const unapprovedFiltered = filtered.filter((m) => !m.approved);
@@ -377,7 +399,6 @@ export default function MapSelectionManagement() {
   const [addSeason, setAddSeason] = useState("");
   const [addCategory, setAddCategory] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
-  const [modStats, setModStats] = useState<ModStatsResult["modStats"] | null>(null);
   const [calcBusy, setCalcBusy] = useState(false);
   const [customModName, setCustomModName] = useState("");
   const [customDTRate, setCustomDTRate] = useState("");
@@ -415,62 +436,96 @@ export default function MapSelectionManagement() {
   useEffect(() => {
     if (!pickedInfo) return;
     setFormStats({
-      star: pickedInfo.star_rating != null ? String(pickedInfo.star_rating) : "",
-      ar: pickedInfo.ar != null ? String(pickedInfo.ar) : "",
-      cs: pickedInfo.cs != null ? String(pickedInfo.cs) : "",
-      od: pickedInfo.od != null ? String(pickedInfo.od) : "",
-      hp: pickedInfo.hp != null ? String(pickedInfo.hp) : "",
-      bpm: pickedInfo.bpm != null ? String(pickedInfo.bpm) : "",
-      length: pickedInfo.total_length != null ? String(pickedInfo.total_length) : "",
-      maxCombo: pickedInfo.maxCombo != null ? String(pickedInfo.maxCombo) : "",
+      star: pickedInfo.star_rating != null ? fmt(pickedInfo.star_rating, 2) : "",
+      ar: pickedInfo.ar != null ? fmt(pickedInfo.ar, 2) : "",
+      cs: pickedInfo.cs != null ? fmt(pickedInfo.cs, 2) : "",
+      od: pickedInfo.od != null ? fmt(pickedInfo.od, 2) : "",
+      hp: pickedInfo.hp != null ? fmt(pickedInfo.hp, 2) : "",
+      bpm: pickedInfo.bpm != null ? fmt(pickedInfo.bpm, 2) : "",
+      length: pickedInfo.total_length != null ? fmt(pickedInfo.total_length, 0) : "",
+      maxCombo: pickedInfo.maxCombo != null ? fmt(pickedInfo.maxCombo, 0) : "",
     });
   }, [pickedInfo]);
 
-  // 解析后即时重复检测：相同 BID / SID / 歌曲名
+  // 解析后即时重复检测：相同 BID / SID / 歌曲名，并标出重复项已存在的位置（赛季 + 阶段）
   const duplicateInfo = useMemo(() => {
     if (!pickedInfo) return null;
     const maps = data ?? [];
-    const sameBid = maps.filter((m) => m.beatmapId === pickedInfo.id).length;
+    const sameBid = maps.filter((m) => m.beatmapId === pickedInfo.id);
     const sameSid = maps.filter(
       (m) => pickedInfo.beatmapsetId != null && m.beatmapsetId === pickedInfo.beatmapsetId,
-    ).length;
-    const sameTitle = maps.filter((m) => pickedInfo.title && m.title === pickedInfo.title).length;
+    );
+    const sameTitle = maps.filter((m) => pickedInfo.title && m.title === pickedInfo.title);
     const parts: string[] = [];
-    if (sameBid > 0) parts.push(`BID 重复 ${sameBid} 张`);
-    if (sameSid > 0) parts.push(`SID 重复 ${sameSid} 张`);
-    if (sameTitle > 0) parts.push(`歌曲重复 ${sameTitle} 张`);
-    return parts.length > 0 ? parts.join("，") : null;
-  }, [pickedInfo, data]);
+    if (sameBid.length > 0) parts.push(`BID 重复 ${sameBid.length} 张`);
+    if (sameSid.length > 0) parts.push(`SID 重复 ${sameSid.length} 张`);
+    if (sameTitle.length > 0) parts.push(`歌曲重复 ${sameTitle.length} 张`);
+    if (parts.length === 0) return null;
+    // 重复来源：如「S2 QUA」
+    const sourceOf = (m: MapSelection) =>
+      [
+        m.season ? seasonLabel(settings, m.season) : "",
+        m.category ? (CATEGORY_LABEL[m.category] ?? m.category) : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    const sources = Array.from(
+      new Set([...sameBid, ...sameSid, ...sameTitle].map(sourceOf).filter(Boolean)),
+    );
+    if (sources.length > 0) parts.push(`来源 ${sources.join("、")}`);
+    return parts.join("，");
+  }, [pickedInfo, data, settings]);
 
-  const calculateModStats = async () => {
+  // 自动重算：切换 MOD / DT 倍率输入完成时调用。
+  // 允许显式传入当次的 mods / 倍率，避免 React setState 尚未生效导致拿到旧值。
+  const calcSeq = useRef(0);
+  const calculateModStats = async (opts?: {
+    mods?: string;
+    customDTRate?: string;
+    showToast?: boolean;
+  }) => {
     if (!pickedInfo) return;
+    const reqMods = opts?.mods ?? mods;
+    const reqRate = opts?.customDTRate ?? customDTRate;
+    const seq = ++calcSeq.current;
     setCalcBusy(true);
     const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
       beatmap: pickedInfo,
-      mods,
+      mods: reqMods,
       customSettings: {
-        customModName: customModName || null,
-        customDTRate: customDTRate ? Number(customDTRate) : null,
+        customModName: reqMods === "LZ" ? customModName || null : null,
+        customDTRate: reqRate ? Number(reqRate) : null,
       },
     });
+    if (seq !== calcSeq.current) return; // 已有更新的请求，丢弃旧结果
     setCalcBusy(false);
     if (res.ok) {
-      setModStats(res.data.modStats);
       const s = res.data.modStats;
+      // JS 浮点运算会带出很长的尾数（如 6.008360000000001），统一格式化后回填
       setFormStats({
-        star: String(s.starRating),
-        ar: String(s.ar),
-        cs: String(s.cs),
-        od: String(s.od),
-        hp: String(s.hp),
-        bpm: String(s.bpm),
-        length: String(s.totalLength),
-        maxCombo: String(s.maxCombo),
+        star: fmt(s.starRating, 2),
+        ar: fmt(s.ar, 2),
+        cs: fmt(s.cs, 2),
+        od: fmt(s.od, 2),
+        hp: fmt(s.hp, 2),
+        bpm: fmt(s.bpm, 2),
+        length: fmt(s.totalLength, 0),
+        maxCombo: fmt(s.maxCombo, 0),
       });
-      toast({ title: "Mod 属性已计算" });
+      if (opts?.showToast) toast({ title: "Mod 属性已计算" });
     } else {
       toast({ variant: "destructive", title: "计算失败" });
     }
+  };
+
+  // MOD 切换：非 LZ 自动重算；LZ 不自动算（保留当前属性供手填）
+  const handleModChange = (v: string) => {
+    setMods(v);
+    if (v !== "LZ") setCustomModName("");
+    if (v !== "DT") setCustomDTRate("");
+    // LZ / TB 不自动算：LZ 是 lazer 自定义 mod，TB 是平局决胜，都保留当前属性手填
+    if (v !== "LZ" && v !== "TB")
+      void calculateModStats({ mods: v, customDTRate: v === "DT" ? customDTRate : "" });
   };
 
   const addSelection = async () => {
@@ -516,7 +571,6 @@ export default function MapSelectionManagement() {
       setComment("");
       setModPosition("");
       setApproved(false);
-      setModStats(null);
       setCustomModName("");
       setCustomDTRate("");
       void load();
@@ -623,7 +677,6 @@ export default function MapSelectionManagement() {
             if (o) {
               setAddSeason(seasonOptions[seasonOptions.length - 1]?.value ?? "");
             } else {
-              setModStats(null);
               setCustomModName("");
               setCustomDTRate("");
               setAddSeason("");
@@ -644,15 +697,15 @@ export default function MapSelectionManagement() {
           <DialogTrigger asChild>
             <Button variant="primary">+ 添加选图</Button>
           </DialogTrigger>
-          <DialogContent className="max-w-xl">
+          <DialogContent className="max-w-2xl">
             <DialogHeader>
               <DialogTitle>添加选图</DialogTitle>
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
             </DialogHeader>
-            <div className="grid min-w-0 gap-3 overflow-y-auto pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
+            <div className="grid min-w-0 grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
               {/* 移动端单列，彻底避免 Select 被挤到屏幕外 */}
-              <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-3">
-                <div className="grid gap-1.5">
+              <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-3">
+                <div className="grid min-w-0 gap-1.5">
                   <Label>赛季</Label>
                   <Select value={addSeason} onValueChange={setAddSeason}>
                     <SelectTrigger className="w-full">
@@ -667,7 +720,7 @@ export default function MapSelectionManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label>阶段</Label>
                   <Select value={addCategory} onValueChange={setAddCategory}>
                     <SelectTrigger className="w-full">
@@ -682,7 +735,7 @@ export default function MapSelectionManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label>类型</Label>
                   <Select
                     value={mapType}
@@ -721,7 +774,7 @@ export default function MapSelectionManagement() {
                 </Button>
               </div>
               {parseResult.length > 0 && (
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label>选择难度</Label>
                   <Select value={picked} onValueChange={setPicked}>
                     <SelectTrigger className="w-full min-w-0">
@@ -775,73 +828,87 @@ export default function MapSelectionManagement() {
                 <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
                   <div className="grid min-w-0 gap-1.5">
                     <Label>MOD</Label>
-                    <Select value={mods} onValueChange={setMods}>
-                      <SelectTrigger className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {MODS_ORDER.map((m) => (
-                          <SelectItem key={m} value={m}>
-                            {m}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <ModToggle value={mods} onChange={handleModChange} loading={calcBusy} />
                   </div>
                   <div className="grid min-w-0 gap-1.5">
                     <Label>MOD 位置</Label>
-                    <Input value={modPosition} onChange={(e) => setModPosition(e.target.value)} />
+                    <ModPositionPicker value={modPosition} onChange={setModPosition} />
                   </div>
                 </div>
               )}
-              {pickedInfo && (
-                <>
-                  <div className="grid grid-cols-2 gap-2 min-[768px]:grid-cols-4">
-                    {STAT_FIELDS.map((f) => (
-                      <div key={f.key} className="grid gap-1.5">
-                        <Label>{f.label}</Label>
-                        <Input
-                          type="number"
-                          step="any"
-                          value={formStats[f.key]}
-                          onChange={(e) => setFormStats((s) => ({ ...s, [f.key]: e.target.value }))}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
-                    <div className="grid min-w-0 gap-1.5">
-                      <Label>自定义 Mod 名（可选）</Label>
-                      <Input
-                        value={customModName}
-                        onChange={(e) => setCustomModName(e.target.value)}
-                        placeholder="如 LZ"
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label>自定义 DT 倍率（可选）</Label>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={customDTRate}
-                        onChange={(e) => setCustomDTRate(e.target.value)}
-                        placeholder="如 1.5"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button variant="teal" onClick={calculateModStats} disabled={calcBusy}>
-                      {calcBusy ? "计算中…" : "计算 MOD 属性"}
+              {/* 自定义 Mod 名：仅 LZ 时显示，紧跟在 MOD 选择下面（填完可手动重算） */}
+              {pickedInfo && mods === "LZ" && (
+                <div className="grid min-w-0 gap-1.5">
+                  <Label>自定义 Mod 名（可选）</Label>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Input
+                      value={customModName}
+                      onChange={(e) => setCustomModName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter")
+                          void calculateModStats({ mods: "LZ", showToast: true });
+                      }}
+                      placeholder="如 DA"
+                      className="min-w-0 flex-1"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void calculateModStats({ mods: "LZ", showToast: true })}
+                      disabled={calcBusy}
+                      className="shrink-0"
+                    >
+                      {calcBusy ? "计算中…" : "重新计算"}
                     </Button>
-                    {modStats && (
-                      <span className="text-xs text-(--pc-slate)">
-                        星级 {fmt(modStats.starRating)} · AR {fmt(modStats.ar)} · CS{" "}
-                        {fmt(modStats.cs)} · OD {fmt(modStats.od)}
-                      </span>
-                    )}
                   </div>
-                </>
+                </div>
+              )}
+              {/* 自定义 DT 倍率：仅 DT 时显示，紧跟在 MOD 选择下面 */}
+              {pickedInfo && mods === "DT" && (
+                <div className="grid min-w-0 gap-1.5">
+                  <Label>自定义 DT 倍率（可选）</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={customDTRate}
+                    onChange={(e) => setCustomDTRate(e.target.value)}
+                    onBlur={(e) => {
+                      void calculateModStats({ mods: "DT", customDTRate: e.target.value });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    placeholder="如 1.5"
+                  />
+                </div>
+              )}
+              {pickedInfo && (
+                <div className="grid min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
+                  {(["cs", "ar", "od", "hp", "length", "maxCombo", "bpm", "star"] as const).map(
+                    (key) => {
+                      const field = STAT_FIELDS.find((f) => f.key === key)!;
+                      return (
+                        <label
+                          key={key}
+                          className="block min-w-0 rounded-lg bg-(--pc-paper) px-2 py-1.5"
+                        >
+                          <span className="block text-left text-[10px] leading-none text-(--pc-faint)">
+                            {field.label}
+                          </span>
+                          <input
+                            aria-label={field.label}
+                            type="number"
+                            step="any"
+                            value={formStats[key]}
+                            onChange={(e) => setFormStats((s) => ({ ...s, [key]: e.target.value }))}
+                            className="mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none"
+                          />
+                        </label>
+                      );
+                    },
+                  )}
+                </div>
               )}
               <div className="grid gap-1.5">
                 <Label>备注</Label>
@@ -871,114 +938,125 @@ export default function MapSelectionManagement() {
         </Dialog>
       </div>
 
-      {/* 搜索框：作为根容器直接子元素 sticky，滚动整个页面时吸顶 */}
-      <div className="sticky top-2 z-30 mb-2">
-        <HoverCard openDelay={150} closeDelay={0}>
-          <HoverCardTrigger asChild>
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜索 BID / 曲名 / 谱师…"
-              className="w-full"
-            />
-          </HoverCardTrigger>
-          <HoverCardContent side="bottom" align="start" className="w-120">
-            <p className="mb-1.5 text-xs font-bold text-(--pc-ink)">搜索支持的参数</p>
-            <ul className="space-y-1 text-xs leading-relaxed text-(--pc-slate)">
-              <li>• 数字：BID / SID（谱面集 ID）</li>
-              <li>• 文字：曲名、艺术家、难度、谱师</li>
-              <li>• MOD：NM、HD、HR、DT、LZ、TB…</li>
-              <li>• 组合：MOD + 位号，如 NM1、HD2</li>
-              <li>
-                • 属性：cs/ar/od/hp/bpm/时长/maxcombo/star + 运算符，如 cs=6、ar&gt;8、bpm&lt;200
-              </li>
-              <li>• 前缀：bid:、sid:、season:，如 bid:114514、season:s2</li>
-              <li>• 分隔：空格或分号组合多种条件，如 ar&gt;6;cs=5;season:s2;songtitle</li>
-              <li>• 其他：备注、提名者用户名</li>
-            </ul>
-          </HoverCardContent>
-        </HoverCard>
-      </div>
+      {/*
+        搜索框 + 筛选条件：
+        移动端维持原布局（搜索框单独吸顶、筛选两列网格）—— 外层用 display:contents，
+        让吸顶搜索框的包含块仍是页面级根节点；
+        PC 端外层变为一行 flex（整条工具栏吸顶），搜索框与筛选条件并列同行，放不下时自动换行。
+      */}
+      <div className="contents sm:sticky sm:top-2 sm:z-30 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="sticky top-2 z-30 mb-2 min-w-0 sm:static sm:z-auto sm:mb-0 sm:grow sm:basis-64">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-(--pc-faint)" />
+            <HoverCard openDelay={150} closeDelay={0}>
+              <HoverCardTrigger asChild>
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="搜索 BID / 曲名 / 谱师…"
+                  className="w-full pl-9"
+                />
+              </HoverCardTrigger>
+              <HoverCardContent side="bottom" align="start" className="w-120">
+                <p className="mb-1.5 text-xs font-bold text-(--pc-ink)">搜索支持的参数</p>
+                <ul className="space-y-1 text-xs leading-relaxed text-(--pc-slate)">
+                  <li>• 数字：BID / SID（谱面集 ID）</li>
+                  <li>• 文字：曲名、艺术家、难度、谱师</li>
+                  <li>• MOD：NM、HD、HR、DT、LZ、TB…</li>
+                  <li>• 组合：MOD + 位号，如 NM1、HD2</li>
+                  <li>
+                    • 属性：cs/ar/od/hp/bpm/时长/maxcombo/star + 运算符，如
+                    cs=6、ar&gt;8、bpm&lt;200
+                  </li>
+                  <li>• 前缀：bid:、sid:、season:，如 bid:114514、season:s2</li>
+                  <li>• 分隔：空格或分号组合多种条件，如 ar&gt;6;cs=5;season:s2;songtitle</li>
+                  <li>• 其他：备注、提名者用户名</li>
+                </ul>
+              </HoverCardContent>
+            </HoverCard>
+          </div>
+        </div>
 
-      {/* 筛选条件（移动端两列网格） */}
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
-          <Select
-            value={season}
-            onValueChange={(v) => {
-              localStorage.setItem("mappool_season", v);
-              setSeason(v);
-            }}
-          >
-            <SelectTrigger className="min-w-0 w-full sm:w-32">
-              <SelectValue placeholder="全部" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">全部</SelectItem>
-              {seasonOptions.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
-          <Select
-            value={category}
-            onValueChange={(v) => {
-              localStorage.setItem("mappool_category", v);
-              setCategory(v);
-            }}
-          >
-            <SelectTrigger className="min-w-0 w-full sm:w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="全部">All</SelectItem>
-              {CATEGORY_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <Label className="shrink-0 text-xs text-(--pc-faint)">MOD</Label>
-          <Select value={modFilter} onValueChange={setModFilter}>
-            <SelectTrigger className="min-w-0 w-full sm:w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {modFilterOptions.map((o) => (
-                <SelectItem key={o.key} value={o.key}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex min-w-0 items-center gap-2">
-          <Label className="shrink-0 text-xs text-(--pc-faint)">审图状态</Label>
-          <Select value={paddingFilter} onValueChange={setPaddingFilter}>
-            <SelectTrigger className="min-w-0 w-full sm:w-32">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="全部">全部</SelectItem>
-              <SelectItem value="测图中">审图中</SelectItem>
-              <SelectItem value="非测图">非审图</SelectItem>
-            </SelectContent>
-          </Select>
+        {/* 筛选条件（移动端两列网格；PC 端与搜索同行，放不下时自动换行） */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
+            <Select
+              value={season}
+              onValueChange={(v) => {
+                localStorage.setItem("mappool_season", v);
+                setSeason(v);
+              }}
+            >
+              <SelectTrigger className="min-w-0 w-full sm:w-32">
+                <SelectValue placeholder="全部" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">全部</SelectItem>
+                {seasonOptions.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
+            <Select
+              value={category}
+              onValueChange={(v) => {
+                localStorage.setItem("mappool_category", v);
+                setCategory(v);
+              }}
+            >
+              <SelectTrigger className="min-w-0 w-full sm:w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="全部">All</SelectItem>
+                {CATEGORY_OPTIONS.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <Label className="shrink-0 text-xs text-(--pc-faint)">MOD</Label>
+            <Select value={modFilter} onValueChange={setModFilter}>
+              <SelectTrigger className="min-w-0 w-full sm:w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {modFilterOptions.map((o) => (
+                  <SelectItem key={o.key} value={o.key}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <Label className="shrink-0 text-xs text-(--pc-faint)">审图状态</Label>
+            <Select value={paddingFilter} onValueChange={setPaddingFilter}>
+              <SelectTrigger className="min-w-0 w-full sm:w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="全部">全部</SelectItem>
+                <SelectItem value="测图中">审图中</SelectItem>
+                <SelectItem value="非测图">非审图</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
       {/* 视图切换 / 统计：不吸顶，随页面滚动 */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
-        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:flex-none">
+      <div className="mt-3 flex flex-wrap items-center gap-2 sm:justify-end sm:gap-3">
+        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:ml-auto sm:flex-none">
           {(["card", "table"] as const).map((v) => (
             <button
               key={v}
@@ -1038,7 +1116,7 @@ export default function MapSelectionManagement() {
           {data.length === 0 ? "暂无选图" : "没有符合筛选条件的选图"}
         </p>
       ) : view === "table" ? (
-        <MapTableView maps={lazyList} actions={viewActions} />
+        <MapTableView groups={groups} commentsByMap={commentsByMap} actions={viewActions} />
       ) : (
         <MapCardView
           groups={groups}
@@ -1108,7 +1186,7 @@ export default function MapSelectionManagement() {
 
       {/* 阶段统计弹窗（点击统计按钮打开） */}
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>
               {category === "全部" ? "All Stages" : (CATEGORY_LABEL[category] ?? category)} Stats
@@ -1127,8 +1205,8 @@ export default function MapSelectionManagement() {
         </DialogContent>
       </Dialog>
 
-      {/* 左下浮动：一键全选（右上角角标显示已选数）/ 批量过审 */}
-      <div className="fixed bottom-6 left-6 z-40 flex flex-col items-start gap-2">
+      {/* 左下浮动：一键全选（右上角角标显示已选数）/ 批量过审（选中后横向出现在右侧） */}
+      <div className="fixed bottom-6 left-6 z-40 flex items-center gap-2">
         <div className="relative">
           <Button
             variant="outline"
@@ -1158,7 +1236,25 @@ export default function MapSelectionManagement() {
         )}
       </div>
 
-      {/* 右下浮动：添加图池（返回顶部出现时左移让位，白底彩图标保证对比度） */}
+      {/* 右下浮动：快速跳下一个 MOD（固定 right-6，不随返回顶部移动） */}
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={cycleMod}
+        disabled={modSections.length === 0}
+        title="跳转到下一个 MOD 区块"
+        aria-label="跳转到下一个 MOD 区块"
+        className={cn(
+          "fixed bottom-20 right-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
+          "bg-(--pc-white) text-pc-blue shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
+          "transition-[background-color,box-shadow,transform] duration-200",
+          "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+        )}
+      >
+        <SkipForward className="h-5 w-5" strokeWidth={2.5} />
+      </Button>
+
+      {/* 右下浮动：添加图池（返回顶部出现时左移让位） */}
       <Button
         variant="outline"
         size="icon"

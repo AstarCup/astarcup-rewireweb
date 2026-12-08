@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { api, qs } from "@/lib/api";
@@ -24,11 +24,13 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { MOD_COLORS, modBase } from "@/lib/mods";
-import { CATEGORY_OPTIONS, MODS_ORDER, seasonOptions as buildSeasonOptions } from "@/lib/types";
-import { osuAvatarUrl } from "@/lib/utils";
-import type { MapSelection, MapComment } from "@/lib/types";
+import { MOD_COLORS, modBadgeStyle, modBase } from "@/lib/mods";
+import { CATEGORY_OPTIONS, seasonOptions as buildSeasonOptions } from "@/lib/types";
+import { fmt, osuAvatarUrl } from "@/lib/utils";
+import type { MapSelection, MapComment, ModStatsResult } from "@/lib/types";
 import { STAT_FIELDS } from "./stats";
+import ModPositionPicker from "./ModPositionPicker";
+import ModToggle from "./ModToggle";
 
 export function CommentDialog({
   open,
@@ -188,8 +190,8 @@ export function BatchApproveDialog({
                 <tr key={m.id} className="border-b border-(--pc-border)/60">
                   <td className="px-3 py-2">
                     <span
-                      className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-                      style={{ backgroundColor: MOD_COLORS[modBase(m)] ?? "#666" }}
+                      className="rounded-lg px-2 py-0.5 text-xs font-bold"
+                      style={modBadgeStyle(MOD_COLORS[modBase(m)])}
                     >
                       {`${modBase(m)}${m.modPosition ?? ""}`}
                     </span>
@@ -250,18 +252,53 @@ export function AdjustStatsDialog({
   const [customDTRate, setCustomDTRate] = useState("");
   const [comment, setComment] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
+  const [calcBusy, setCalcBusy] = useState(false);
+  const calcSeq = useRef(0);
+
+  /** 手动重算：用当前弹窗里的 MOD / 自定义配置重算并回填属性（与添加选图同款） */
+  const calculateModStats = async () => {
+    if (!map) return;
+    const seq = ++calcSeq.current;
+    setCalcBusy(true);
+    const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
+      beatmap: { id: map.beatmapId, beatmapsetId: map.beatmapsetId },
+      mods,
+      customSettings: {
+        customModName: mods === "LZ" ? customModName || null : null,
+        customDTRate: mods === "DT" && customDTRate ? Number(customDTRate) : null,
+      },
+    });
+    if (seq !== calcSeq.current) return;
+    setCalcBusy(false);
+    if (res.ok) {
+      const s = res.data.modStats;
+      setValues({
+        star: fmt(s.starRating, 2),
+        ar: fmt(s.ar, 2),
+        cs: fmt(s.cs, 2),
+        od: fmt(s.od, 2),
+        hp: fmt(s.hp, 2),
+        bpm: fmt(s.bpm, 2),
+        length: fmt(s.totalLength, 0),
+        maxCombo: fmt(s.maxCombo, 0),
+      });
+      toast({ title: "Mod 属性已计算" });
+    } else {
+      toast({ variant: "destructive", title: "计算失败" });
+    }
+  };
 
   useEffect(() => {
     if (!map) return;
     setValues({
-      star: map.starRating != null ? String(map.starRating) : "",
-      ar: map.ar != null ? String(map.ar) : "",
-      cs: map.cs != null ? String(map.cs) : "",
-      od: map.od != null ? String(map.od) : "",
-      hp: map.hp != null ? String(map.hp) : "",
-      bpm: map.bpm != null ? String(map.bpm) : "",
-      length: map.totalLength != null ? String(map.totalLength) : "",
-      maxCombo: map.maxCombo != null ? String(map.maxCombo) : "",
+      star: fmt(map.starRating, 2),
+      ar: fmt(map.ar, 2),
+      cs: fmt(map.cs, 2),
+      od: fmt(map.od, 2),
+      hp: fmt(map.hp, 2),
+      bpm: fmt(map.bpm, 2),
+      length: fmt(map.totalLength, 0),
+      maxCombo: fmt(map.maxCombo, 0),
     });
     setSeason(map.season ?? "");
     setCategory(map.category ?? "");
@@ -322,8 +359,9 @@ export function AdjustStatsDialog({
           <DialogTitle>调整参数</DialogTitle>
           <DialogDescription>{map ? `${map.title} - ${map.version}` : ""}</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-4 gap-2">
-          <div className="grid gap-1.5">
+        {/* 赛季 / 阶段 / 类型：与添加选图一致，一行三个 */}
+        <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-3">
+          <div className="grid min-w-0 gap-1.5">
             <Label>赛季</Label>
             <Select value={season} onValueChange={setSeason}>
               <SelectTrigger>
@@ -338,7 +376,7 @@ export function AdjustStatsDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label>阶段</Label>
             <Select value={category} onValueChange={setCategory}>
               <SelectTrigger>
@@ -353,60 +391,7 @@ export function AdjustStatsDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-1.5">
-            <Label>MOD</Label>
-            <Select value={mods} onValueChange={setMods}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MODS_ORDER.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>MOD 位</Label>
-            <Input value={modPosition} onChange={(e) => setModPosition(e.target.value)} />
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {STAT_FIELDS.map((f) => (
-            <div key={f.key} className="grid gap-1.5">
-              <Label>{f.label}</Label>
-              <Input
-                type="number"
-                step="any"
-                value={values[f.key]}
-                onChange={(e) => setValues((s) => ({ ...s, [f.key]: e.target.value }))}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="grid gap-1.5">
-            <Label>自定义 Mod 名（可选）</Label>
-            <Input
-              value={customModName}
-              onChange={(e) => setCustomModName(e.target.value)}
-              placeholder="如 LZ"
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>自定义 DT 倍率（可选）</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              value={customDTRate}
-              onChange={(e) => setCustomDTRate(e.target.value)}
-              placeholder="如 1.5"
-            />
-          </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label>类型</Label>
             <Select
               value={mapType}
@@ -423,6 +408,62 @@ export function AdjustStatsDialog({
             </Select>
           </div>
         </div>
+        {/* MOD + MOD 位：与添加选图一致，一行两个 */}
+        <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5">
+            <Label>MOD</Label>
+            <ModToggle value={mods} onChange={setMods} />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <Label>MOD 位</Label>
+            <ModPositionPicker value={modPosition} onChange={setModPosition} />
+          </div>
+        </div>
+        <div className="grid min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
+          {(["cs", "ar", "od", "hp", "length", "maxCombo", "bpm", "star"] as const).map((key) => {
+            const field = STAT_FIELDS.find((f) => f.key === key)!;
+            return (
+              <label key={key} className="block min-w-0 rounded-lg bg-(--pc-paper) px-2 py-1.5">
+                <span className="block text-left text-[10px] leading-none text-(--pc-faint)">
+                  {field.label}
+                </span>
+                <input
+                  aria-label={field.label}
+                  type="number"
+                  step="any"
+                  value={values[key]}
+                  onChange={(e) => setValues((s) => ({ ...s, [key]: e.target.value }))}
+                  className="mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none"
+                />
+              </label>
+            );
+          })}
+        </div>
+        {/* 自定义 Mod 名：仅 LZ 时显示，紧跟在 MOD 选择下面 */}
+        {mods === "LZ" && (
+          <div className="grid min-w-0 gap-1.5">
+            <Label>自定义 Mod 名（可选）</Label>
+            <Input
+              value={customModName}
+              onChange={(e) => setCustomModName(e.target.value)}
+              placeholder="如 DA"
+            />
+          </div>
+        )}
+        {/* 自定义 DT 倍率：仅 DT 时显示，紧跟在 MOD 选择下面 */}
+        {mods === "DT" && (
+          <div className="grid min-w-0 gap-1.5">
+            <Label>自定义 DT 倍率（可选）</Label>
+            <Input
+              type="number"
+              step="0.01"
+              min="0"
+              value={customDTRate}
+              onChange={(e) => setCustomDTRate(e.target.value)}
+              placeholder="如 1.5"
+            />
+          </div>
+        )}
         <div className="grid gap-1.5">
           <Label>备注</Label>
           <Textarea
@@ -431,7 +472,15 @@ export function AdjustStatsDialog({
             placeholder="可选备注"
           />
         </div>
-        <DialogFooter>
+        <DialogFooter className="max-[767px]:grid-cols-3">
+          <Button
+            variant="outline"
+            onClick={() => void calculateModStats()}
+            disabled={calcBusy || !map}
+            className="mr-auto max-[767px]:w-full"
+          >
+            {calcBusy ? "计算中…" : "重新计算"}
+          </Button>
           <DialogClose asChild>
             <Button variant="outline">取消</Button>
           </DialogClose>

@@ -29,7 +29,7 @@ import {
   seasonOptions as buildSeasonOptions,
   type MapSelection,
 } from "@/lib/types";
-import { MOD_COLORS, MOD_DISPLAY, modBase } from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
 import { site } from "@/lib/site";
 import { EmptyState } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
@@ -95,8 +95,8 @@ function ModHeader({ group }: { group: ModGroup }) {
   return (
     <div className="mb-3 flex items-center gap-3">
       <span
-        className="rounded-xl px-3 py-1 text-sm font-bold text-white shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-        style={{ backgroundColor: MOD_COLORS[group.mod] ?? "#666" }}
+        className="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
+        style={modBadgeStyle(MOD_COLORS[group.mod])}
       >
         {MOD_DISPLAY[group.mod] ?? group.mod}
       </span>
@@ -105,14 +105,27 @@ function ModHeader({ group }: { group: ModGroup }) {
   );
 }
 
-function statCell(label: string, value: string, color?: string, bold = false) {
+function statCell({
+  label,
+  value,
+  color,
+  bold = false,
+  tint,
+}: {
+  label: string;
+  value: string;
+  color?: string;
+  bold?: boolean;
+  /** mod 主色：数据格底色 = 该色 10% 透明度（无 tint 时退回纸色） */
+  tint?: string;
+}) {
   return (
-    <div className="rounded-lg bg-(--pc-paper) px-2 py-1.5">
+    <div
+      className="rounded-lg bg-(--pc-paper) px-2 py-1.5"
+      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
+    >
       <p
-        className={cn(
-          "text-left text-[10px] leading-none text-(--pc-faint)",
-          bold && "font-bold",
-        )}
+        className={cn("text-left text-[10px] leading-none text-(--pc-faint)", bold && "font-bold")}
       >
         {label}
       </p>
@@ -138,6 +151,8 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
       .then(() => toast({ title: "已复制 BID", description: String(map.beatmapId) }))
       .catch(() => toast({ variant: "destructive", title: "复制失败" }));
   };
+  /** 该图的 mod 主色：徽章底色 + 数据格 10% 底色都用它 */
+  const modColor = MOD_COLORS[modBase(map)] ?? "#666";
   return (
     <div className="group overflow-hidden rounded-2xl bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]">
       <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
@@ -167,8 +182,8 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-              style={{ backgroundColor: MOD_COLORS[modBase(map)] ?? "#666" }}
+              className="rounded-lg px-2 py-0.5 text-xs font-bold"
+              style={modBadgeStyle(modColor)}
             >
               {map.selectedMods ?? "NM"}
               {map.modPosition ?? ""}
@@ -252,14 +267,23 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
           [{map.version}] by {map.creator ?? "-"}
         </p>
         <div className="mt-3 grid grid-cols-4 gap-1">
-          {statCell("CS", fmt(map.cs), undefined, true)}
-          {statCell("AR", fmt(map.ar), undefined, true)}
-          {statCell("OD", fmt(map.od), undefined, true)}
-          {statCell("HP", fmt(map.hp), undefined, true)}
-          {statCell("时长", fmtLength(map.totalLength))}
-          {statCell("MaxCombo", map.maxCombo != null ? String(map.maxCombo) : "-")}
-          {statCell("BPM", fmt(map.bpm))}
-          {statCell("★", fmt(map.starRating), getDifficultyColor(map.starRating ?? 0))}
+          {statCell({ label: "CS", value: fmt(map.cs), bold: true, tint: modColor })}
+          {statCell({ label: "AR", value: fmt(map.ar), bold: true, tint: modColor })}
+          {statCell({ label: "OD", value: fmt(map.od), bold: true, tint: modColor })}
+          {statCell({ label: "HP", value: fmt(map.hp), bold: true, tint: modColor })}
+          {statCell({ label: "时长", value: fmtLength(map.totalLength), tint: modColor })}
+          {statCell({
+            label: "MaxCombo",
+            value: map.maxCombo != null ? String(map.maxCombo) : "-",
+            tint: modColor,
+          })}
+          {statCell({ label: "BPM", value: fmt(map.bpm), tint: modColor })}
+          {statCell({
+            label: "★",
+            value: fmt(map.starRating),
+            color: getDifficultyColor(map.starRating ?? 0),
+            tint: modColor,
+          })}
         </div>
         {(map.selectedByUsername || map.selectedBy) && (
           <div className="mt-3 flex items-center gap-2">
@@ -292,10 +316,15 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
 function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean }) {
   // 列是否展示“物件数”由整组决定，保证 th 与 td 数量一致
   const showObjs = group.items.some((m) => m.moddedStats?.totalHitObjects != null);
+  // 表头底色跟随该组的 MOD 配色（th 继承行文字色，浅色 mod 自动用深色字）
+  const modColor = MOD_COLORS[group.mod] ?? "#666";
   return (
     <PaperTable minWidth={760}>
       <Thead>
-        <tr>
+        <tr
+          className="[&_th]:text-inherit"
+          style={{ backgroundColor: modColor, color: modFg(modColor) }}
+        >
           <Th>MOD</Th>
           <Th className="min-w-25 min-h-9">封面</Th>
           <Th className="w-full">图名</Th>
@@ -330,7 +359,7 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                 <td className="px-4 py-3">
                   <span
                     className="text-sm font-bold"
-                    style={{ color: MOD_COLORS[modBase(m)] ?? "#666" }}
+                    style={{ color: modTextOnPaper(MOD_COLORS[modBase(m)] ?? "#666") }}
                   >
                     {m.selectedMods ?? "NM"}
                     {m.modPosition ?? ""}
@@ -613,7 +642,7 @@ export default function MappoolPage() {
             "rounded-xl border-2 px-3 text-xs font-bold transition-all duration-200",
             compact ? "h-9" : "h-10 px-4 text-sm",
             useUnicode
-              ? "border-pc-yellow bg-pc-yellow text-(--pc-ink)"
+              ? "border-pc-yellow bg-pc-yellow text-(--pc-on-light)"
               : "border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) hover:text-(--pc-ink)",
           )}
         >

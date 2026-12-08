@@ -43,7 +43,7 @@ function statusBadge(status: string) {
       );
     case "completed":
       return (
-        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-ink)">
+        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-on-light)">
           已完成
         </Badge>
       );

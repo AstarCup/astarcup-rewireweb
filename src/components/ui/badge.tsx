@@ -10,7 +10,7 @@ const badgeVariants = cva(
         default: "border-(--pc-border) bg-(--pc-white) text-(--pc-ink)",
         primary: "border-pc-primary bg-pc-primary text-pc-cream",
         teal: "border-pc-teal bg-pc-teal text-pc-cream",
-        yellow: "border-pc-yellow bg-pc-yellow text-(--pc-ink)",
+        yellow: "border-pc-yellow bg-pc-yellow text-(--pc-on-light)",
         blue: "border-pc-blue bg-pc-blue text-pc-cream",
         outline: "border-(--pc-border) bg-(--pc-white) text-(--pc-slate)",
       },

@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { MOD_COLORS, MOD_DISPLAY } from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle } from "@/lib/mods";
 import { fmt, fmtInt } from "@/lib/utils";
 import type { MapSelection, SeasonMappoolStat } from "@/lib/types";
 
@@ -77,8 +77,8 @@ export function ModStatCard({ mod, items }: { mod: string; items: MapSelection[]
     <div>
       <div className="mb-2 flex items-center justify-between">
         <span
-          className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-          style={{ backgroundColor: MOD_COLORS[mod] ?? "#666" }}
+          className="rounded-lg px-2 py-0.5 text-xs font-bold"
+          style={modBadgeStyle(MOD_COLORS[mod])}
         >
           {MOD_DISPLAY[mod] ?? mod}
         </span>

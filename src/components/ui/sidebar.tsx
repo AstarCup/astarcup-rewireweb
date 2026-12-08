@@ -86,11 +86,14 @@ function SidebarMobileSheet({
   open,
   onOpenChange,
   children,
+  showCloseButton = true,
 }: {
   side: "left" | "right";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: React.ReactNode;
+  /** 是否显示右上角关闭按钮（点遮罩 / ESC / 拖拽仍可关闭） */
+  showCloseButton?: boolean;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   const dragRef = React.useRef<{ x0: number; y0: number; dir: number } | null>(null);
@@ -210,14 +213,16 @@ function SidebarMobileSheet({
               : "translate-x-[calc(100%+40px)]",
         )}
       >
-        <button
-          type="button"
-          aria-label="关闭菜单"
-          onClick={() => onOpenChange(false)}
-          className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border-2 border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) transition-colors hover:text-pc-primary"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {showCloseButton && (
+          <button
+            type="button"
+            aria-label="关闭菜单"
+            onClick={() => onOpenChange(false)}
+            className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-lg border-2 border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) transition-colors hover:text-pc-primary"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
         {children}
       </div>
     </div>,
@@ -228,6 +233,7 @@ function SidebarMobileSheet({
 function Sidebar({
   side = "right",
   variant = "static",
+  hideCloseButton = false,
   className,
   children,
   ...props
@@ -235,13 +241,20 @@ function Sidebar({
   side?: "left" | "right";
   /** static：桌面固定列 + 移动端自动抽屉；sheet：所有断点都用侧滑抽屉 */
   variant?: "static" | "sheet";
+  /** 抽屉形态下隐藏右上角关闭按钮（点遮罩 / ESC / 拖拽仍可关闭） */
+  hideCloseButton?: boolean;
 }) {
   const { open, mobileOpen, setMobileOpen, isMobile } = useSidebar();
 
   // 抽屉形态：移动端自动启用，或显式声明 variant="sheet" 时全断点启用
   if (isMobile || variant === "sheet") {
     return (
-      <SidebarMobileSheet side={side} open={mobileOpen} onOpenChange={setMobileOpen}>
+      <SidebarMobileSheet
+        side={side}
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        showCloseButton={!hideCloseButton}
+      >
         {children}
       </SidebarMobileSheet>
     );

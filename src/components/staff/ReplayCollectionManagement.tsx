@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SelectItem } from "@/components/ui/select";
 import { seasonOptions as buildSeasonOptions, CATEGORY_OPTIONS, MODS_ORDER } from "@/lib/types";
 import type { MapSelection } from "@/lib/types";
-import { MOD_COLORS, MOD_DISPLAY, modBase } from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase } from "@/lib/mods";
 import { cn, fmt } from "@/lib/utils";
 
 function starColor(s: number | null): string {
@@ -280,8 +280,8 @@ export default function ReplayCollectionManagement() {
             <section key={g.mod}>
               <div className="mb-3 flex items-center gap-3">
                 <span
-                  className="rounded-xl px-3 py-1 text-sm font-bold text-white shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-                  style={{ backgroundColor: MOD_COLORS[g.mod] ?? "#666" }}
+                  className="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
+                  style={modBadgeStyle(MOD_COLORS[g.mod])}
                 >
                   {MOD_DISPLAY[g.mod] ?? g.mod}
                 </span>
@@ -304,8 +304,8 @@ export default function ReplayCollectionManagement() {
                           <img src={m.coverUrl} alt="" className="h-full w-full object-cover" />
                         )}
                         <span
-                          className="absolute left-2 top-2 rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-                          style={{ backgroundColor: MOD_COLORS[modBase(m)] ?? "#666" }}
+                          className="absolute left-2 top-2 rounded-lg px-2 py-0.5 text-xs font-bold"
+                          style={modBadgeStyle(MOD_COLORS[modBase(m)])}
                         >
                           {m.selectedMods ?? "NM"}
                           {m.modPosition ?? ""}

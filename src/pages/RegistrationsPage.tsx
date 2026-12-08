@@ -54,7 +54,7 @@ function statusBadge(status?: string) {
       );
     case "registered":
       return (
-        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-ink)">
+        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-on-light)">
           待审核
         </Badge>
       );

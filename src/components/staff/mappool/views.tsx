@@ -13,7 +13,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { MOD_COLORS, MOD_DISPLAY, modBase } from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
 import { CATEGORY_LABEL, seasonLabel } from "@/lib/types";
 import { cn, fmt, formatDateTime, osuAvatarUrl } from "@/lib/utils";
 import type { MapComment, MapSelection, Settings } from "@/lib/types";
@@ -96,115 +96,268 @@ function MapContextMenu({
   );
 }
 
-/** 表格视图 */
-export function MapTableView({ maps, actions }: { maps: MapSelection[]; actions: MapViewActions }) {
+/** 表格视图（按 MOD 分组：每组一张表，表头用该 MOD 的配色） */
+export function MapTableView({
+  groups,
+  commentsByMap,
+  actions,
+}: {
+  groups: { mod: string; items: MapSelection[] }[];
+  commentsByMap: Record<string, MapComment[]>;
+  actions: MapViewActions;
+}) {
   return (
-    <PaperTable minWidth={900} className="mt-4">
-      <Thead>
-        <tr>
-          <Th>MOD</Th>
-          <Th>BID</Th>
-          <Th>封面</Th>
-          <Th>歌曲</Th>
-          <Th>谱师</Th>
-          <Th>★</Th>
-          <Th>AR</Th>
-          <Th>CS</Th>
-          <Th>OD</Th>
-          <Th>BPM</Th>
-          <Th>时长</Th>
-          <Th>状态</Th>
-        </tr>
-      </Thead>
-        <tbody>
-          {maps.map((m) => (
-            <MapContextMenu key={m.id} map={m} actions={actions}>
-              <tr className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)">
-                <td className="px-3 py-2.5">
-                  <span
-                    className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-                    style={{ backgroundColor: MOD_COLORS[modBase(m)] ?? "#666" }}
-                  >
-                    {`${modBase(m)}${m.modPosition ?? ""}`}
-                  </span>
-                  {m.selectedMods?.toUpperCase() === "DT" && m.customDTRate != null && (
-                    <span className="block text-xs font-bold text-[#a78bfa]">
-                      x{Number(m.customDTRate).toFixed(2)}
-                    </span>
-                  )}
-                  {m.customModName && (
-                    <span className="ml-1 text-xs font-bold text-(--pc-slate)">
-                      {m.customModName}
-                    </span>
-                  )}
-                </td>
-                <td
-                  onClick={() => actions.onCopyBid(m)}
-                  title="点击复制 BID"
-                  className="cursor-pointer px-3 py-2.5 font-mono text-xs text-pc-primary transition-colors hover:bg-(--pc-paper)"
+    <div className="mt-4 flex flex-col gap-6">
+      {groups.map((g) => {
+        const modColor = MOD_COLORS[g.mod] ?? "#666";
+        return (
+          <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
+            {/* 分组标题：MOD 徽章 + 数量 + 右侧悬浮统计（和卡片视图一致） */}
+            <div className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <div className="flex items-center gap-3">
+                <span
+                  className="rounded-lg px-2.5 py-1 text-sm font-bold shadow-[2px_2px_0px_rgba(0,0,0,0.1)]"
+                  style={modBadgeStyle(modColor)}
                 >
-                  {m.beatmapId}
-                </td>
-                <td className="min-w-15 x-3 py-2.5">
-                  {m.coverUrl ? (
-                    <img
-                      src={m.coverUrl}
-                      alt=""
-                      className="h-10 w-16 rounded-md object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
-                  )}
-                </td>
-                <td className="px-3 py-2.5 font-bold text-(--pc-ink)">
-                  {[m.artist_unicode || m.artist, m.title_unicode || m.title]
-                    .filter(Boolean)
-                    .join(" - ")}
-                  <span className="text-(--pc-faint)"> [{m.version}]</span>
-                </td>
-                <td className="px-3 py-2.5 text-(--pc-slate)">{m.creator ?? "-"}</td>
-                <td
-                  className="px-3 py-2.5 font-sans font-bold"
-                  style={{ color: starColor(m.starRating) }}
+                  {MOD_DISPLAY[g.mod] ?? g.mod}
+                </span>
+                <span className="text-xs text-(--pc-slate)">{g.items.length} 张图</span>
+              </div>
+              {(() => {
+                const s = groupStats(g.items);
+                return (
+                  <HoverCard openDelay={150} closeDelay={0}>
+                    <HoverCardTrigger asChild>
+                      <span className="flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
+                        <span>
+                          ★ <b className="font-bold text-pc-primary">{fmt(s.avgStar)}</b>
+                        </span>
+                        <span>长度 {s.avgLen}s</span>
+                        <span>BPM {fmt(s.avgBpm)}</span>
+                        <span className="text-pc-yellow">T {s.testing}</span>
+                        <span className="text-pc-blue">P {s.pending}</span>
+                      </span>
+                    </HoverCardTrigger>
+                    <HoverCardContent side="bottom" align="end" className="w-auto p-3">
+                      <ModStatCard mod={g.mod} items={g.items} />
+                    </HoverCardContent>
+                  </HoverCard>
+                );
+              })()}
+            </div>
+            <PaperTable minWidth={1240} fixed>
+              <Thead>
+                <tr
+                  className="[&_th]:text-inherit"
+                  style={{ backgroundColor: modColor, color: modFg(modColor) }}
                 >
-                  {fmt(m.starRating)}
-                </td>
-                <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.ar)}</td>
-                <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.cs)}</td>
-                <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.od)}</td>
-                <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.bpm)}</td>
-                <td className="px-3 py-2.5 font-sans text-(--pc-slate)">
-                  {fmtLength(m.totalLength)}
-                </td>
-                <td className="px-3 py-2.5">
-                  <div className="flex flex-wrap gap-1">
-                    {m.approved ? (
-                      <Badge variant="teal">已审核</Badge>
-                    ) : (
-                      <Badge variant="yellow">待审核</Badge>
-                    )}
-                    {m.padding && <Badge variant="blue">padding</Badge>}
-                    {m.isOrigin && <Badge variant="blue">原创</Badge>}
-                    {m.isCustome && <Badge variant="yellow">定制</Badge>}
-                  </div>
-                </td>
-              </tr>
-            </MapContextMenu>
-          ))}
-        </tbody>
-    </PaperTable>
+                  <Th className="w-24">MOD</Th>
+                  <Th className="w-24">BID</Th>
+                  <Th className="w-24">封面</Th>
+                  <Th>歌曲</Th>
+                  <Th className="w-36">谱师</Th>
+                  <Th className="w-16">★</Th>
+                  <Th className="w-14">AR</Th>
+                  <Th className="w-14">CS</Th>
+                  <Th className="w-14">OD</Th>
+                  <Th className="w-16">BPM</Th>
+                  <Th className="w-18">时长</Th>
+                  <Th className="w-52">备注 / 评论</Th>
+                </tr>
+              </Thead>
+              <tbody>
+                {g.items.map((m) => {
+                  const comments = commentsByMap[String(m.id)] ?? [];
+                  return (
+                    <MapContextMenu key={m.id} map={m} actions={actions}>
+                      <tr className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)">
+                        <td className="px-3 py-2.5">
+                          <span
+                            className="text-sm font-bold"
+                            style={{ color: modTextOnPaper(modColor) }}
+                          >
+                            {modBase(m)}
+                            {m.modPosition != null ? ` ${m.modPosition}` : ""}
+                          </span>
+                          {m.selectedMods?.toUpperCase() === "DT" && m.customDTRate != null && (
+                            <span className="block text-xs font-bold text-[#a78bfa]">
+                              x{Number(m.customDTRate).toFixed(2)}
+                            </span>
+                          )}
+                          {m.customModName && (
+                            <span className="block truncate text-xs font-bold text-(--pc-slate)">
+                              {m.customModName}
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          onClick={() => actions.onCopyBid(m)}
+                          title="点击复制 BID"
+                          className="cursor-pointer px-3 py-2.5 font-mono text-xs text-pc-primary transition-colors hover:bg-(--pc-paper)"
+                        >
+                          {m.beatmapId}
+                        </td>
+                        <td className="min-w-15 px-3 py-2.5">
+                          <div className="relative inline-block">
+                            {m.coverUrl ? (
+                              <img
+                                src={m.coverUrl}
+                                alt=""
+                                className="h-10 w-16 rounded-md object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
+                            )}
+                            {/* 状态：绝对定位到封面右上角 */}
+                            <span className="absolute -top-1 -right-1 flex flex-col items-end gap-0.5">
+                              {m.approved ? (
+                                <Badge
+                                  variant="teal"
+                                  className="px-1 py-0 text-[9px] leading-tight"
+                                >
+                                  已审核
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="yellow"
+                                  className="px-1 py-0 text-[9px] leading-tight"
+                                >
+                                  待审核
+                                </Badge>
+                              )}
+                              {m.padding && (
+                                <Badge
+                                  variant="blue"
+                                  className="px-1 py-0 text-[9px] leading-tight"
+                                >
+                                  测图中
+                                </Badge>
+                              )}
+                              {m.isOrigin && (
+                                <Badge
+                                  variant="blue"
+                                  className="px-1 py-0 text-[9px] leading-tight"
+                                >
+                                  原创
+                                </Badge>
+                              )}
+                              {m.isCustome && (
+                                <Badge
+                                  variant="yellow"
+                                  className="px-1 py-0 text-[9px] leading-tight"
+                                >
+                                  定制
+                                </Badge>
+                              )}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="block truncate font-bold text-(--pc-ink)">
+                            {[m.artist_unicode || m.artist, m.title_unicode || m.title]
+                              .filter(Boolean)
+                              .join(" - ")}
+                          </span>
+                          {m.version && (
+                            <span className="mt-0.5 block truncate text-xs text-(--pc-faint)">
+                              [{m.version}]
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-(--pc-slate)">
+                          <span className="block truncate" title={m.creator ?? "-"}>
+                            {m.creator ?? "-"}
+                          </span>
+                        </td>
+                        <td
+                          className="px-3 py-2.5 font-sans font-bold"
+                          style={{ color: starColor(m.starRating) }}
+                        >
+                          {fmt(m.starRating)}
+                        </td>
+                        <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.ar)}</td>
+                        <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.cs)}</td>
+                        <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.od)}</td>
+                        <td className="px-3 py-2.5 font-sans text-(--pc-slate)">{fmt(m.bpm)}</td>
+                        <td className="px-3 py-2.5 font-sans text-(--pc-slate)">
+                          {fmtLength(m.totalLength)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex max-w-56 flex-col items-start gap-1">
+                            {m.comment && (
+                              <p
+                                className="line-clamp-2 text-xs text-(--pc-slate)"
+                                title={m.comment}
+                              >
+                                备注：{m.comment}
+                              </p>
+                            )}
+                            {comments.length > 0 ? (
+                              <div className="flex w-full flex-col gap-0.5">
+                                {comments.slice(0, 2).map((c) => (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => actions.onComment(m)}
+                                    title={c.comment}
+                                    className="block w-full truncate text-left text-[10px] text-(--pc-slate) transition-colors hover:text-pc-primary"
+                                  >
+                                    {c.username}：{c.comment}
+                                  </button>
+                                ))}
+                                {comments.length > 2 && (
+                                  <span className="text-[10px] text-(--pc-faint)">
+                                    还有 {comments.length - 2} 条…
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => actions.onComment(m)}
+                                className="flex items-center gap-1 text-xs text-(--pc-faint) transition-colors hover:text-pc-primary"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                添加评论
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    </MapContextMenu>
+                  );
+                })}
+              </tbody>
+            </PaperTable>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
-function statCell(label: string, value: string, color?: string, bold = false) {
+function statCell({
+  label,
+  value,
+  color,
+  bold = false,
+  tint,
+}: {
+  label: string;
+  value: string;
+  color?: string;
+  bold?: boolean;
+  /** mod 主色：数据格底色 = 该色 10% 透明度（无 tint 时退回纸色） */
+  tint?: string;
+}) {
   return (
-    <div className="rounded-lg bg-(--pc-paper) px-2 py-1.5">
+    <div
+      className="rounded-lg bg-(--pc-paper) px-2 py-1.5"
+      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
+    >
       <p
-        className={cn(
-          "text-left text-[10px] leading-none text-(--pc-faint)",
-          bold && "font-bold",
-        )}
+        className={cn("text-left text-[10px] leading-none text-(--pc-faint)", bold && "font-bold")}
       >
         {label}
       </p>
@@ -241,12 +394,12 @@ export function MapCardView({
   return (
     <div className="mt-4 flex flex-col gap-8">
       {groups.map((g) => (
-        <section key={g.mod}>
+        <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
           <div className="mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             <div className="flex items-center gap-3">
               <span
-                className="rounded-xl px-3 py-1 text-sm font-bold text-white shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-                style={{ backgroundColor: MOD_COLORS[g.mod] ?? "#666" }}
+                className="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
+                style={modBadgeStyle(MOD_COLORS[g.mod])}
               >
                 {MOD_DISPLAY[g.mod] ?? g.mod}
               </span>
@@ -295,7 +448,7 @@ export function MapCardView({
                         </span>
                       )}
                       {m.padding && (
-                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded-lg bg-[#e0a47e]/90 px-2 py-0.5 text-xs font-bold text-(--pc-ink)">
+                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded-lg bg-[#e0a47e]/90 px-2 py-0.5 text-xs font-bold text-(--pc-on-light)">
                           <CircleArrowRight className="h-3.5 w-3.5" />
                           测图中
                         </span>
@@ -304,13 +457,14 @@ export function MapCardView({
 
                     <div className="p-4">
                       {/* Header row */}
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-                            style={{ backgroundColor: modColor }}
+                            className="text-xl font-bold leading-none"
+                            style={{ color: modTextOnPaper(modColor) }}
                           >
-                            {`${modBase(m)}${m.modPosition ?? ""}`}
+                            {modBase(m)}
+                            {m.modPosition != null ? ` ${m.modPosition}` : ""}
                           </span>
                           {m.customModName && (
                             <span className="text-xs font-bold text-(--pc-slate)">
@@ -333,7 +487,7 @@ export function MapCardView({
                           {m.isOrigin && <Badge variant="blue">原创</Badge>}
                           {m.isCustome && <Badge variant="yellow">定制</Badge>}
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           {!m.approved && (
                             <span
                               role="button"
@@ -436,14 +590,27 @@ export function MapCardView({
 
                       {/* Stats */}
                       <div className="mt-3 grid grid-cols-4 gap-1.5">
-                        {statCell("CS", fmt(m.cs), undefined, true)}
-                        {statCell("AR", fmt(m.ar), undefined, true)}
-                        {statCell("OD", fmt(m.od), undefined, true)}
-                        {statCell("HP", fmt(m.hp), undefined, true)}
-                        {statCell("时长", fmtLength(m.totalLength))}
-                        {statCell("MaxCombo", m.maxCombo != null ? String(m.maxCombo) : "-")}
-                        {statCell("BPM", fmt(m.bpm))}
-                        {statCell("★", fmt(m.starRating), starColor(m.starRating))}
+                        {statCell({ label: "CS", value: fmt(m.cs), bold: true, tint: modColor })}
+                        {statCell({ label: "AR", value: fmt(m.ar), bold: true, tint: modColor })}
+                        {statCell({ label: "OD", value: fmt(m.od), bold: true, tint: modColor })}
+                        {statCell({ label: "HP", value: fmt(m.hp), bold: true, tint: modColor })}
+                        {statCell({
+                          label: "时长",
+                          value: fmtLength(m.totalLength),
+                          tint: modColor,
+                        })}
+                        {statCell({
+                          label: "MaxCombo",
+                          value: m.maxCombo != null ? String(m.maxCombo) : "-",
+                          tint: modColor,
+                        })}
+                        {statCell({ label: "BPM", value: fmt(m.bpm), tint: modColor })}
+                        {statCell({
+                          label: "★",
+                          value: fmt(m.starRating),
+                          color: starColor(m.starRating),
+                          tint: modColor,
+                        })}
                       </div>
 
                       {/* Nominator */}
