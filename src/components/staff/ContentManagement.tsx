@@ -66,7 +66,7 @@ function slugFromTitle(title: string): string {
  * 头/正文/尾并排成三列。 */
 const FULLSCREEN =
   "fixed inset-0 left-0 top-0 z-50 flex flex-col h-screen w-screen max-w-none max-h-none translate-x-0 " +
-  "translate-y-0 rotate-0 rounded-none border-0 p-0 gap-0 shadow-none";
+  "translate-y-0 rounded-none border-0 p-0 gap-0 shadow-none";
 
 /** 弹窗头/尾的通用样式（避开右上角关闭按钮） */
 const DIALOG_HEAD = "shrink-0 border-b-2 border-(--pc-border) px-6 py-4 pr-14";

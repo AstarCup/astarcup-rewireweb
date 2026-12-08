@@ -252,7 +252,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl gap-3 rotate-0">
+      <DialogContent className="max-w-5xl gap-3">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <Sparkles className="h-5 w-5 text-pc-primary" /> 从公开图池 pick

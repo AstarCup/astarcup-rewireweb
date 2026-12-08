@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, CheckSquare, LayoutGrid, LayoutList } from "lucide-react";
+import { BarChart3, CheckSquare, LayoutGrid, LayoutList, Plus } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { api, qs } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -356,6 +355,15 @@ export default function MapSelectionManagement() {
     });
   };
 
+  // 与全局「返回顶部」同步：它出现时右下添加按钮左移让位
+  const [backToTopVisible, setBackToTopVisible] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setBackToTopVisible(window.scrollY > 320);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   // Add selection dialog state
   const [addOpen, setAddOpen] = useState(false);
   const [bmUrl, setBmUrl] = useState("");
@@ -636,7 +644,7 @@ export default function MapSelectionManagement() {
           <DialogTrigger asChild>
             <Button variant="primary">+ 添加选图</Button>
           </DialogTrigger>
-          <DialogContent className="max-w-xl" style={{ rotate: "0deg" }}>
+          <DialogContent className="max-w-xl">
             <DialogHeader>
               <DialogTitle>添加选图</DialogTitle>
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
@@ -850,15 +858,15 @@ export default function MapSelectionManagement() {
         </Dialog>
       </div>
 
-      {/* 第一行：搜索与视图切换 */}
-      <div className="flex items-center gap-3">
+      {/* 搜索框：作为根容器直接子元素 sticky，滚动整个页面时吸顶 */}
+      <div className="sticky top-2 z-30 mb-2">
         <HoverCard openDelay={150} closeDelay={0}>
           <HoverCardTrigger asChild>
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="搜索 BID / 曲名 / 谱师…"
-              className="flex-1"
+              className="w-full"
             />
           </HoverCardTrigger>
           <HoverCardContent side="bottom" align="start" className="w-120">
@@ -877,13 +885,17 @@ export default function MapSelectionManagement() {
             </ul>
           </HoverCardContent>
         </HoverCard>
-        <div className="flex items-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
+      </div>
+
+      {/* 视图切换 / 统计：不吸顶，随页面滚动 */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:flex-none">
           {(["card", "table"] as const).map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
               className={cn(
-                "flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors",
+                "flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors sm:flex-none",
                 view === v
                   ? "bg-pc-blue text-pc-cream"
                   : "bg-transparent text-(--pc-slate) hover:text-(--pc-ink)",
@@ -898,12 +910,36 @@ export default function MapSelectionManagement() {
             </button>
           ))}
         </div>
+        <HoverCard openDelay={150} closeDelay={0}>
+          <HoverCardTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStatsOpen(true)}
+              className="h-10 shrink-0 gap-1.5"
+            >
+              <BarChart3 className="h-4 w-4" />
+              统计
+            </Button>
+          </HoverCardTrigger>
+          <HoverCardContent side="bottom" align="end" className="w-auto p-0">
+            {statRows.length > 0 ? (
+              <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3">
+                {statRows.map((r) => (
+                  <StageStatCard key={r.category} row={r} />
+                ))}
+              </div>
+            ) : (
+              <p className="p-4 text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
+            )}
+          </HoverCardContent>
+        </HoverCard>
       </div>
 
-      {/* 第二行：筛选条件 */}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <Label className="text-xs text-(--pc-faint)">赛季</Label>
+      {/* 第二行：筛选条件（移动端两列网格，统计按钮独占一行） */}
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
           <Select
             value={season}
             onValueChange={(v) => {
@@ -911,7 +947,7 @@ export default function MapSelectionManagement() {
               setSeason(v);
             }}
           >
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="min-w-0 w-full sm:w-32">
               <SelectValue placeholder="全部" />
             </SelectTrigger>
             <SelectContent>
@@ -924,8 +960,8 @@ export default function MapSelectionManagement() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
-          <Label className="text-xs text-(--pc-faint)">类别</Label>
+        <div className="flex min-w-0 items-center gap-2">
+          <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
           <Select
             value={category}
             onValueChange={(v) => {
@@ -933,7 +969,7 @@ export default function MapSelectionManagement() {
               setCategory(v);
             }}
           >
-            <SelectTrigger className="w-28">
+            <SelectTrigger className="min-w-0 w-full sm:w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -946,10 +982,10 @@ export default function MapSelectionManagement() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
-          <Label className="text-xs text-(--pc-faint)">MOD</Label>
+        <div className="flex min-w-0 items-center gap-2">
+          <Label className="shrink-0 text-xs text-(--pc-faint)">MOD</Label>
           <Select value={modFilter} onValueChange={setModFilter}>
-            <SelectTrigger className="w-36">
+            <SelectTrigger className="min-w-0 w-full sm:w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -961,10 +997,10 @@ export default function MapSelectionManagement() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center gap-2">
-          <Label className="text-xs text-(--pc-faint)">审图状态</Label>
+        <div className="flex min-w-0 items-center gap-2">
+          <Label className="shrink-0 text-xs text-(--pc-faint)">审图状态</Label>
           <Select value={paddingFilter} onValueChange={setPaddingFilter}>
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="min-w-0 w-full sm:w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -974,57 +1010,14 @@ export default function MapSelectionManagement() {
             </SelectContent>
           </Select>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <HoverCard openDelay={150} closeDelay={0}>
-            <HoverCardTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setStatsOpen(true)}
-                className="gap-1.5"
-              >
-                <BarChart3 className="h-4 w-4" />
-                统计
-              </Button>
-            </HoverCardTrigger>
-            <HoverCardContent side="bottom" align="end" className="w-auto p-0">
-              {statRows.length > 0 ? (
-                <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3">
-                  {statRows.map((r) => (
-                    <StageStatCard key={r.category} row={r} />
-                  ))}
-                </div>
-              ) : (
-                <p className="p-4 text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
-              )}
-            </HoverCardContent>
-          </HoverCard>
-        </div>
       </div>
 
-      {/* Summary */}
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-(--pc-faint)">
-        <Badge variant="outline">{selectedIds.size} 已选</Badge>
+      {/* Summary：已选数量显示在左下浮动全选按钮角标上 */}
+      <div className="mt-4 flex items-center text-xs text-(--pc-faint)">
         <span>
           当前筛选：{season || "全部赛季"} / {category} / {modFilter} / {paddingFilter} · 共{" "}
           {filtered.length} 张{lazyList.length < filtered.length && `（已显示 ${lazyList.length}）`}
         </span>
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={toggleSelectAll}
-            disabled={unapprovedFiltered.length === 0}
-          >
-            <CheckSquare className="h-4 w-4" />
-            {allSelected ? "取消全选" : `一键全选 (${unapprovedFiltered.length})`}
-          </Button>
-          {selectedIds.size > 0 && (
-            <Button variant="teal" size="sm" onClick={() => setBatchOpen(true)}>
-              批量过审 ({selectedIds.size})
-            </Button>
-          )}
-        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -1120,6 +1113,55 @@ export default function MapSelectionManagement() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 左下浮动：一键全选（右上角角标显示已选数）/ 批量过审 */}
+      <div className="fixed bottom-6 left-6 z-40 flex flex-col items-start gap-2">
+        <div className="relative">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={toggleSelectAll}
+            disabled={unapprovedFiltered.length === 0}
+            title={allSelected ? "取消全选" : `一键全选 (${unapprovedFiltered.length})`}
+            aria-label={allSelected ? "取消全选" : "一键全选"}
+            className="h-12 w-12 rounded-full border-2 border-(--pc-border) bg-(--pc-white) p-0 text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)] hover:bg-(--pc-paper)"
+          >
+            <CheckSquare className="h-6 w-6" strokeWidth={2.5} />
+          </Button>
+          {selectedIds.size > 0 && (
+            <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-(--pc-white) bg-pc-primary px-1 text-[10px] font-bold leading-none text-pc-cream shadow-xs">
+              {selectedIds.size > 99 ? "99+" : selectedIds.size}
+            </span>
+          )}
+        </div>
+        {selectedIds.size > 0 && (
+          <Button
+            variant="teal"
+            onClick={() => setBatchOpen(true)}
+            className="h-10 rounded-full shadow-[3px_3px_0px_rgba(0,0,0,0.12)]"
+          >
+            批量过审 ({selectedIds.size})
+          </Button>
+        )}
+      </div>
+
+      {/* 右下浮动：添加图池（返回顶部出现时左移让位，白底彩图标保证对比度） */}
+      <Button
+        variant="outline"
+        size="icon"
+        onClick={() => setAddOpen(true)}
+        title="添加图池"
+        aria-label="添加图池"
+        className={cn(
+          "fixed bottom-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
+          "bg-(--pc-white) text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
+          "transition-[right,background-color,box-shadow,transform] duration-300 ease-out",
+          "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+          backToTopVisible ? "right-20" : "right-6",
+        )}
+      >
+        <Plus className="h-6 w-6" strokeWidth={2.5} />
+      </Button>
     </div>
   );
 }

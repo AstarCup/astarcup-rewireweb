@@ -24,6 +24,25 @@
     background: #f5c040;
     color: #2d2d2d;
   }
+  /* ---- 全站按钮 / 链接：hover 放大 / 按下回弹 ----
+   * 使用独立的 scale 属性（与 Tailwind 的 translate/rotate 正交，可叠加，不冲突）。
+   * 排除 disabled 与 aria-disabled，避免禁用态仍有反馈；过渡与站点动效节奏一致。 */
+  button:not(:disabled),
+  a,
+  [role="button"]:not([aria-disabled="true"]) {
+    scale: 1;
+    transition: scale 200ms ease-out;
+  }
+  button:not(:disabled):hover,
+  a:hover,
+  [role="button"]:not([aria-disabled="true"]):hover {
+    scale: 1.01;
+  }
+  button:not(:disabled):active,
+  a:active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    scale: 0.98;
+  }
   /* ---- 全局滚动条样式（Paper Craft 风格） ---- */
   * {
     scrollbar-width: thin;

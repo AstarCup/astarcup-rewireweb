@@ -193,7 +193,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
           <DialogTitle>比赛报名确认</DialogTitle>
           <DialogDescription>提交后需等待管理员审核通过。</DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[52dvh] gap-4 overflow-y-auto overscroll-contain pr-1">
+        <div className="grid max-h-[52dvh] gap-4 overflow-y-auto overscroll-contain pr-1 max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
           {alreadyRegistered && (
             <p className="rounded-xl bg-pc-teal/10 p-3 text-sm font-bold text-(--pc-ink)">
               当前报名状态：{REG_STATUS_LABEL[regStatus] ?? regStatus}，无需重复报名。
@@ -251,7 +251,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
             <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_250px] md:items-center">
               <div className="grid grid-cols-2 gap-3">
                 {SKILL_FIELDS.map((f) => (
-                  <label key={f.key} className="grid gap-1">
+                  <label key={f.key} className="grid min-w-0 gap-1">
                     <span className="text-xs text-(--pc-slate)">{f.label}</span>
                     <input
                       type="number"
@@ -261,7 +261,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                       value={skills[f.key]}
                       onChange={(e) => setSkills((prev) => ({ ...prev, [f.key]: e.target.value }))}
                       placeholder="0-10"
-                      className="h-11 sm:h-9 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-[16px] sm:text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
+                      className="h-11 sm:h-9 w-full min-w-0 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-[16px] sm:text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
                     />
                   </label>
                 ))}
@@ -276,7 +276,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
           <div className="rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4">
             <p className="text-sm font-bold text-(--pc-ink)">自定义键值对</p>
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="grid gap-1">
+              <label className="grid min-w-0 gap-1">
                 <span className="text-xs text-(--pc-slate)">自定义键</span>
                 <div className="relative">
                   <input
@@ -307,7 +307,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                   <span className="text-xs text-pc-primary">{customKeyError}</span>
                 )}
               </label>
-              <label className="grid gap-1">
+              <label className="grid min-w-0 gap-1">
                 <span className="text-xs text-(--pc-slate)">自定义值</span>
                 <input
                   type="number"
@@ -315,7 +315,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                   value={customValue}
                   onChange={(e) => setCustomValue(e.target.value)}
                   placeholder="输入数值"
-                  className="h-9 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
+                  className="h-11 sm:h-9 w-full min-w-0 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-3 text-[16px] sm:text-sm text-(--pc-ink) outline-none focus:border-pc-primary"
                 />
               </label>
             </div>

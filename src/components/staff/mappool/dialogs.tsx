@@ -317,7 +317,7 @@ export function AdjustStatsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" style={{ rotate: "0deg" }}>
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>调整参数</DialogTitle>
           <DialogDescription>{map ? `${map.title} - ${map.version}` : ""}</DialogDescription>

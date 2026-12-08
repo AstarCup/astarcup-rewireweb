@@ -784,28 +784,6 @@ export default function HomePage() {
 
           <div className={cn(panelBase, "w-full")}>
             <p className="text-[10px] font-bold tracking-[0.18em] text-(--pc-faint) uppercase">
-              Tools
-            </p>
-            <p className="mt-0.5 text-base font-black text-(--pc-ink)">项目与工具</p>
-            <div className="mt-2 grid gap-1">
-              {projectLinks.map((l) => (
-                <Link
-                  key={l.label}
-                  to={l.to}
-                  className="flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-sm transition hover:bg-pc-primary/10"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-bold text-(--pc-ink)">{l.label}</span>
-                    <span className="block text-[11px] text-(--pc-faint)">{l.desc}</span>
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-(--pc-faint)" />
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className={cn(panelBase, "w-full")}>
-            <p className="text-[10px] font-bold tracking-[0.18em] text-(--pc-faint) uppercase">
               News
             </p>
             <p className="mt-0.5 text-base font-black text-(--pc-ink)">最新资讯</p>

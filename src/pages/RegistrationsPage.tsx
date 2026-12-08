@@ -623,15 +623,6 @@ export default function RegistrationsPage() {
                       : undefined
                   }
                 />
-                <div className="absolute right-14 top-4 flex max-w-[60vw] flex-wrap items-center justify-end gap-2 md:max-w-none">
-                  <Button asChild variant="outline" size="sm">
-                    <a href={site.urls.osuUser(selected.osuId)} target="_blank" rel="noreferrer">
-                      <ExternalLink className="h-4 w-4" />
-                      osu! 主页
-                    </a>
-                  </Button>
-                </div>
-
                 <div className="relative -mt-12 flex items-end gap-3 px-4 sm:gap-4 md:px-6">
                   <UserAvatar
                     username={selected.username}
@@ -704,6 +695,14 @@ export default function RegistrationsPage() {
                       )}
                     </div>
                   </div>
+
+                  {/* osu! 主页：移到内容区，不再压在封面上 */}
+                  <Button asChild variant="outline" size="sm" className="w-full">
+                    <a href={site.urls.osuUser(selected.osuId)} target="_blank" rel="noreferrer">
+                      <ExternalLink className="h-4 w-4" />
+                      osu! 主页
+                    </a>
+                  </Button>
 
                   {String(settings?.use_gv0 ?? false) === "true" && (
                     <div className="w-full rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clipboard, Download, Globe } from "lucide-react";
+import { Clipboard, Download, Globe, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -9,6 +9,11 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { useAsync } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
@@ -40,7 +45,7 @@ interface ModGroup {
 function displayTitle(m: MapSelection, useUnicode: boolean): string {
   const artist = useUnicode ? m.artist_unicode || m.artist : m.artist;
   const title = useUnicode ? m.title_unicode || m.title : m.title;
-  return [artist, m.version].filter(Boolean).join(" - ") || title || "未知曲目";
+  return [artist, title].filter(Boolean).join(" - ") || "未知曲目";
 }
 
 function fmtLength(seconds: number | null): string {
@@ -100,11 +105,21 @@ function ModHeader({ group }: { group: ModGroup }) {
   );
 }
 
-function statCell(label: string, value: string, color?: string) {
+function statCell(label: string, value: string, color?: string, bold = false) {
   return (
-    <div className="rounded-xl bg-(--pc-paper) px-2 py-1.5 text-center">
-      <p className="text-[10px] text-(--pc-faint)">{label}</p>
-      <p className="font-sans text-sm font-bold" style={color ? { color } : undefined}>
+    <div className="rounded-lg bg-(--pc-paper) px-2 py-1.5">
+      <p
+        className={cn(
+          "text-left text-[10px] leading-none text-(--pc-faint)",
+          bold && "font-bold",
+        )}
+      >
+        {label}
+      </p>
+      <p
+        className="mt-1 truncate text-right font-sans text-sm font-bold leading-none"
+        style={color ? { color } : undefined}
+      >
         {value}
       </p>
     </div>
@@ -140,9 +155,16 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
             </span>
           </div>
         )}
+        {/* 原创 / 定制：绝对定位到封面右上角 */}
+        {(map.isOrigin || map.isCustome) && (
+          <span className="absolute right-2 top-2 flex flex-col items-end gap-1">
+            {map.isOrigin && <Badge variant="blue">原创</Badge>}
+            {map.isCustome && <Badge variant="yellow">定制</Badge>}
+          </span>
+        )}
       </div>
       <div className="p-4">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
@@ -151,8 +173,6 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
               {map.selectedMods ?? "NM"}
               {map.modPosition ?? ""}
             </span>
-            {map.isOrigin && <Badge variant="blue">原创</Badge>}
-            {map.isCustome && <Badge variant="yellow">定制</Badge>}
             {map.category && (
               <Badge variant="outline">{CATEGORY_LABEL[map.category] ?? map.category}</Badge>
             )}
@@ -194,7 +214,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
                   href={`osu://b/${map.beatmapId}`}
                   aria-label={`在 osu! 客户端打开谱面 ${map.beatmapId}`}
                   title="在 osu! 客户端打开"
-                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary max-sm:hidden"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -231,11 +251,11 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
         <p className="text-xs text-(--pc-faint)">
           [{map.version}] by {map.creator ?? "-"}
         </p>
-        <div className="mt-3 grid grid-cols-2 min-[400px]:grid-cols-4 gap-1.5">
-          {statCell("CS", fmt(map.cs))}
-          {statCell("AR", fmt(map.ar))}
-          {statCell("OD", fmt(map.od))}
-          {statCell("HP", fmt(map.hp))}
+        <div className="mt-3 grid grid-cols-4 gap-1">
+          {statCell("CS", fmt(map.cs), undefined, true)}
+          {statCell("AR", fmt(map.ar), undefined, true)}
+          {statCell("OD", fmt(map.od), undefined, true)}
+          {statCell("HP", fmt(map.hp), undefined, true)}
           {statCell("时长", fmtLength(map.totalLength))}
           {statCell("MaxCombo", map.maxCombo != null ? String(map.maxCombo) : "-")}
           {statCell("BPM", fmt(map.bpm))}
@@ -309,60 +329,66 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
               >
                 <td className="px-4 py-3">
                   <span
-                    className="rounded-lg px-2 py-0.5 text-xs font-bold text-white"
-                    style={{ backgroundColor: MOD_COLORS[modBase(m)] ?? "#666" }}
+                    className="text-sm font-bold"
+                    style={{ color: MOD_COLORS[modBase(m)] ?? "#666" }}
                   >
                     {m.selectedMods ?? "NM"}
                     {m.modPosition ?? ""}
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  {m.coverUrl ? (
-                    <img
-                      src={m.coverUrl}
-                      alt=""
-                      className="h-10 w-16 rounded-md object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
-                  )}
+                  <div className="relative h-10 w-16">
+                    {m.coverUrl ? (
+                      <img
+                        src={m.coverUrl}
+                        alt=""
+                        className="h-10 w-16 rounded-md object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
+                    )}
+                    {(m.isOrigin || m.isCustome) && (
+                      <span className="absolute -right-1 -top-1 flex flex-col items-end gap-0.5">
+                        {m.isOrigin && (
+                          <Badge variant="blue" className="px-1 py-0 text-[9px] leading-tight">
+                            原创
+                          </Badge>
+                        )}
+                        {m.isCustome && (
+                          <Badge variant="yellow" className="px-1 py-0 text-[9px] leading-tight">
+                            定制
+                          </Badge>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3">
-                  {m.isOrigin && (
-                    <Badge variant="blue" className="mr-1">
-                      原创
-                    </Badge>
-                  )}
-                  {m.isCustome && (
-                    <Badge variant="yellow" className="mr-1">
-                      定制
-                    </Badge>
-                  )}
                   <a
                     href={osuLink(m)}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-bold text-(--pc-ink) transition-colors hover:text-pc-primary"
+                    className="block font-bold text-(--pc-ink) transition-colors hover:text-pc-primary"
                   >
                     {title}
                   </a>
                   {m.version && (
-                    <span className="ml-1 text-xs text-(--pc-faint)">[{m.version}]</span>
+                    <span className="mt-0.5 block text-xs text-(--pc-faint)">[{m.version}]</span>
                   )}
                 </td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">{fmt(m.cs)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">{fmt(m.ar)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">{fmt(m.od)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">{fmt(m.bpm)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.cs)}</td>
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.ar)}</td>
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.od)}</td>
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.bpm)}</td>
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">
                   {fmtLength(m.totalLength)}
                 </td>
-                <td className="px-4 py-3 font-sans text-(--pc-slate)">
+                <td className="px-4 py-3 font-sans text-(--pc-ink)">
                   {m.maxCombo != null ? m.maxCombo : "-"}
                 </td>
                 {showObjs && (
-                  <td className="px-4 py-3 font-sans text-(--pc-slate)">{objs ?? "-"}</td>
+                  <td className="px-4 py-3 font-sans text-(--pc-ink)">{objs ?? "-"}</td>
                 )}
                 <td
                   className="px-4 py-3 font-sans font-bold"
@@ -402,6 +428,15 @@ export default function MappoolPage() {
   const [useUnicode, setUseUnicode] = useState<boolean>(
     () => localStorage.getItem("mappool_unicode") === "1",
   );
+
+  // 与全局「返回顶部」按钮同步：它出现时筛选按钮让位到左侧，未出现时右移到它的位置
+  const [backToTopVisible, setBackToTopVisible] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setBackToTopVisible(window.scrollY > 320);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const toggleUnicode = () => {
     setUseUnicode((v) => {
@@ -495,90 +530,123 @@ export default function MappoolPage() {
 
   const groups = groupMaps(data ?? []);
 
-  return (
-    <div className="bg-(--pc-paper)">
-      <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
-        <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-(--pc-faint)">赛季</span>
-              <Select
-                value={season}
-                onValueChange={(v) => {
-                  localStorage.setItem("mappool_season", v);
-                  setSeason(v);
-                }}
-              >
-                <SelectTrigger className="w-36 min-[375px]:w-40">
-                  <SelectValue placeholder="选择赛季" />
-                </SelectTrigger>
-                <SelectContent>
-                  {seasonSelectOptions.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-(--pc-faint)">轮次</span>
-              <Select
-                value={category}
-                onValueChange={(v) => {
-                  localStorage.setItem("mappool_category", v);
-                  setCategory(v);
-                }}
-              >
-                <SelectTrigger className="w-36 min-[375px]:w-40">
-                  <SelectValue placeholder="选择轮次" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="全部">All</SelectItem>
-                  {CATEGORY_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
-              {(["card", "table"] as const).map((v) => (
-                <button
-                  key={v}
-                  onClick={() => {
-                    setView(v);
-                    localStorage.setItem("mappool_view", v);
-                  }}
-                  className={cn(
-                    "rounded-lg px-4 py-1.5 text-sm font-bold transition-colors",
-                    view === v
-                      ? "bg-pc-blue text-pc-cream"
-                      : "bg-transparent text-(--pc-slate) hover:text-(--pc-ink)",
-                  )}
-                >
-                  {v === "card" ? "卡片" : "表格"}
-                </button>
+  /** 筛选控件（桌面顶部栏与移动 Popover 共用同一份状态） */
+  const filterControls = (compact: boolean) => (
+    <div className={compact ? "grid gap-3 text-right" : "flex flex-wrap items-center gap-3"}>
+      {/* 赛季 / 轮次 */}
+      <div className={compact ? "grid grid-cols-2 gap-2" : "flex flex-wrap items-end gap-3"}>
+        <div className="flex flex-col gap-1">
+          {compact && <span className="text-[11px] font-bold text-(--pc-faint)">赛季</span>}
+          <Select
+            value={season}
+            onValueChange={(v) => {
+              localStorage.setItem("mappool_season", v);
+              setSeason(v);
+            }}
+          >
+            <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
+              <SelectValue placeholder="选择赛季" />
+            </SelectTrigger>
+            <SelectContent>
+              {seasonSelectOptions.map((s) => (
+                <SelectItem key={s.value} value={s.value}>
+                  {s.label}
+                </SelectItem>
               ))}
-            </div>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1">
+          {compact && <span className="text-[11px] font-bold text-(--pc-faint)">轮次</span>}
+          <Select
+            value={category}
+            onValueChange={(v) => {
+              localStorage.setItem("mappool_category", v);
+              setCategory(v);
+            }}
+          >
+            <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
+              <SelectValue placeholder="选择轮次" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="全部">All</SelectItem>
+              {CATEGORY_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* 视图 / 原曲名 */}
+      <div className={cn("flex flex-wrap items-center gap-2", compact && "justify-end")}>
+        <div
+          className={cn(
+            "flex items-center gap-1 rounded-xl bg-(--pc-paper) border-2 border-(--pc-border) p-1",
+            !compact && "h-10",
+          )}
+        >
+          {(["card", "table"] as const).map((v) => (
             <button
-              onClick={toggleUnicode}
+              key={v}
+              onClick={() => {
+                setView(v);
+                localStorage.setItem("mappool_view", v);
+              }}
               className={cn(
-                "rounded-xl border-2 px-4 py-2 text-sm font-bold transition-all duration-200",
-                useUnicode
-                  ? "border-pc-yellow bg-pc-yellow text-(--pc-ink) shadow-[2px_2px_0px_rgba(0,0,0,0.1)]"
-                  : "border-(--pc-border) bg-(--pc-white) text-(--pc-slate) hover:text-(--pc-ink)",
+                "rounded-lg px-3 text-xs font-bold transition-colors",
+                compact ? "py-1" : "h-full px-4 text-sm",
+                view === v
+                  ? "bg-pc-blue text-pc-cream"
+                  : "text-(--pc-slate) hover:text-(--pc-ink)",
               )}
             >
-              原曲名
+              {v === "card" ? "卡片" : "表格"}
             </button>
-            <BulkDownload maps={loading ? [] : (data ?? [])} />
-            <OppPoolButton season={season} category={category} />
-          </div>
+          ))}
+        </div>
+        <button
+          onClick={toggleUnicode}
+          className={cn(
+            "rounded-xl border-2 px-3 text-xs font-bold transition-all duration-200",
+            compact ? "h-9" : "h-10 px-4 text-sm",
+            useUnicode
+              ? "border-pc-yellow bg-pc-yellow text-(--pc-ink)"
+              : "border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) hover:text-(--pc-ink)",
+          )}
+        >
+          原曲名
+        </button>
+      </div>
+
+      {/* 下载 / OPP 联动 */}
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 border-t-2 border-(--pc-border) pt-3",
+          compact
+            ? "justify-end [&_button]:h-11 [&_button]:px-5 [&_button]:text-sm"
+            : "ml-auto border-t-0 pt-0 [&_button]:h-10 [&_button]:px-4 [&_button]:text-sm [&_a]:h-10 [&_a]:px-4 [&_a]:text-sm",
+        )}
+      >
+        <BulkDownload maps={loading ? [] : (data ?? [])} />
+        <OppPoolButton season={season} category={category} className={compact ? "max-sm:hidden" : ""} />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="bg-(--pc-paper)">
+      <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+        {/* 桌面端：顶部完整筛选栏 */}
+        <div className="mb-6 hidden sm:block">{filterControls(false)}</div>
+
+        {/* 移动端：轻量状态条（只显示赛季与轮次） */}
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-(--pc-slate) sm:hidden">
+          <span className="font-bold text-(--pc-ink)">{season ? season.toUpperCase() : "全部赛季"}</span>
+          <span className="text-(--pc-faint)">·</span>
+          <span>{category === "全部" ? "全部轮次" : CATEGORY_LABEL[category] ?? category}</span>
         </div>
 
         {(!settingsReady || loading) && <LoadingBlock label="正在加载图池…" />}
@@ -611,6 +679,39 @@ export default function MappoolPage() {
             ))}
           </div>
         )}
+
+        {/* 移动端浮动筛选按钮：固定在右下角「返回顶部」左侧；桌面端用顶部筛选栏 */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="图池筛选与工具"
+              className={cn(
+                "group fixed bottom-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border)",
+                "bg-(--pc-white) text-(--pc-ink) shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
+                "transition-[right,background-color,box-shadow,transform] duration-300 ease-out",
+                "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pc-primary/40 sm:hidden",
+                backToTopVisible ? "right-20" : "right-6",
+              )}
+            >
+              <SlidersHorizontal className="h-5 w-5" strokeWidth={2.5} />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            align="end"
+            sideOffset={12}
+            className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl p-4 sm:hidden"
+          >
+            <div className="mb-3 flex items-center justify-end gap-2 text-sm font-bold text-(--pc-ink)">
+              <SlidersHorizontal className="h-4 w-4 text-pc-primary" />
+              图池筛选与工具
+            </div>
+
+            {filterControls(true)}
+          </PopoverContent>
+        </Popover>
       </div>
     </div>
   );

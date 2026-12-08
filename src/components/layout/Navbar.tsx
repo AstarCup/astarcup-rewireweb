@@ -306,10 +306,10 @@ export default function Navbar() {
                 {permissions?.isadmin && (
                   <Link
                     to="/staff-dashboard"
-                    className="bg-pc-teal text-pc-cream hidden items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-0.5 sm:inline-flex xl:px-4"
+                    className="bg-pc-teal text-pc-cream hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-0.5 sm:inline-flex xl:px-4"
                     aria-label="管理后台"
                   >
-                    <ShieldCheck className="h-4 w-4" />
+                    <ShieldCheck className="h-5 w-5" />
                     <span className="hidden xl:inline">管理后台</span>
                   </Link>
                 )}
@@ -317,14 +317,14 @@ export default function Navbar() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
-                      className="bg-(--pc-white) flex h-11 items-center gap-2 rounded-xl px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
+                      className="bg-(--pc-white) flex h-10 items-center gap-2 rounded-xl px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
                       aria-label="用户菜单"
                     >
                       <UserAvatar
                         username={user.username}
                         avatarUrl={user.avatarUrl}
                         osuId={user.osuId}
-                        className="h-8 w-8"
+                        className="h-9 w-9"
                         uppercase
                       />
                       <span className="hidden max-w-28 truncate text-sm font-bold lg:inline">

@@ -197,11 +197,21 @@ export function MapTableView({ maps, actions }: { maps: MapSelection[]; actions:
   );
 }
 
-function statCell(label: string, value: string, color?: string) {
+function statCell(label: string, value: string, color?: string, bold = false) {
   return (
-    <div className="rounded-xl bg-(--pc-paper) px-2 py-1.5 text-center">
-      <p className="text-[10px] text-(--pc-faint)">{label}</p>
-      <p className="font-sans text-sm font-bold" style={{ color: color ?? "var(--pc-ink)" }}>
+    <div className="rounded-lg bg-(--pc-paper) px-2 py-1.5">
+      <p
+        className={cn(
+          "text-left text-[10px] leading-none text-(--pc-faint)",
+          bold && "font-bold",
+        )}
+      >
+        {label}
+      </p>
+      <p
+        className="mt-1 truncate text-right font-sans text-sm font-bold leading-none"
+        style={{ color: color ?? "var(--pc-ink)" }}
+      >
         {value}
       </p>
     </div>
@@ -232,20 +242,22 @@ export function MapCardView({
     <div className="mt-4 flex flex-col gap-8">
       {groups.map((g) => (
         <section key={g.mod}>
-          <div className="mb-3 flex items-center gap-3">
-            <span
-              className="rounded-xl px-3 py-1 text-sm font-bold text-white shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-              style={{ backgroundColor: MOD_COLORS[g.mod] ?? "#666" }}
-            >
-              {MOD_DISPLAY[g.mod] ?? g.mod}
-            </span>
-            <span className="text-xs text-(--pc-slate)">{g.items.length} 张图</span>
+          <div className="mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex items-center gap-3">
+              <span
+                className="rounded-xl px-3 py-1 text-sm font-bold text-white shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
+                style={{ backgroundColor: MOD_COLORS[g.mod] ?? "#666" }}
+              >
+                {MOD_DISPLAY[g.mod] ?? g.mod}
+              </span>
+              <span className="text-xs text-(--pc-slate)">{g.items.length} 张图</span>
+            </div>
             {(() => {
               const s = groupStats(g.items);
               return (
                 <HoverCard openDelay={150} closeDelay={0}>
                   <HoverCardTrigger asChild>
-                    <span className="ml-auto flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate)">
+                    <span className="flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
                       <span>
                         ★ <b className="font-bold text-pc-primary">{fmt(s.avgStar)}</b>
                       </span>
@@ -424,10 +436,10 @@ export function MapCardView({
 
                       {/* Stats */}
                       <div className="mt-3 grid grid-cols-4 gap-1.5">
-                        {statCell("CS", fmt(m.cs))}
-                        {statCell("AR", fmt(m.ar))}
-                        {statCell("OD", fmt(m.od))}
-                        {statCell("HP", fmt(m.hp))}
+                        {statCell("CS", fmt(m.cs), undefined, true)}
+                        {statCell("AR", fmt(m.ar), undefined, true)}
+                        {statCell("OD", fmt(m.od), undefined, true)}
+                        {statCell("HP", fmt(m.hp), undefined, true)}
                         {statCell("时长", fmtLength(m.totalLength))}
                         {statCell("MaxCombo", m.maxCombo != null ? String(m.maxCombo) : "-")}
                         {statCell("BPM", fmt(m.bpm))}
