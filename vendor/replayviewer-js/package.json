@@ -1,0 +1,26 @@
+{
+  "name": "replayviewer-js",
+  "version": "1.0.0",
+  "description": "Render osu! replays in the browser — parsers, judgement engine, and canvas renderer for all four rulesets",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daladal/replayviewer-js.git"
+  },
+  "homepage": "https://github.com/daladal/replayviewer-js#readme",
+  "bugs": "https://github.com/daladal/replayviewer-js/issues",
+  "keywords": ["osu", "replay", "osr", "beatmap", "taiko", "mania", "catch", "canvas", "renderer"],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./stretch-worker.js": "./dist/stretch-worker.js"
+  },
+  "files": [
+    "dist"
+  ]
+}
