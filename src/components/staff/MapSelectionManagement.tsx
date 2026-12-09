@@ -71,6 +71,7 @@ import type { RefMod } from "@/lib/ref";
 import ModToggle from "./mappool/ModToggle";
 import { groupMaps } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
+import AutoReplayDialog from "./mappool/AutoReplayDialog";
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
@@ -649,6 +650,9 @@ export default function MapSelectionManagement() {
   const [commentTarget, setCommentTarget] = useState<MapSelection | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<MapSelection | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MapSelection | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<MapSelection | null>(null);
+  // AudioContext 必须在用户点击封面的手势里创建，否则会被自动播放策略拦住。
+  const previewCtxRef = useRef<AudioContext | null>(null);
 
   if (!seasonReady || loading) return <LoadingBlock label="加载选图中…" />;
   if (error || !data) return <ErrorBlock message={error || "没有数据"} onRetry={load} />;
@@ -662,6 +666,16 @@ export default function MapSelectionManagement() {
     onAdjust: setAdjustTarget,
     onDelete: setDeleteTarget,
     onCopyBid: copyBid,
+    onPreview: (m) => {
+      try {
+        previewCtxRef.current?.close().catch(() => {});
+        previewCtxRef.current = new AudioContext();
+        void previewCtxRef.current.resume();
+      } catch {
+        previewCtxRef.current = null;
+      }
+      setPreviewTarget(m);
+    },
   };
 
   return (
@@ -1171,6 +1185,19 @@ export default function MapSelectionManagement() {
         onOpenChange={(o) => !o && setAdjustTarget(null)}
         map={adjustTarget}
         onSaved={load}
+      />
+
+      {/* 封面 Auto 预览：replayviewer-js + Sayobot 谱面 */}
+      <AutoReplayDialog
+        open={!!previewTarget}
+        onOpenChange={(o) => {
+          if (o) return;
+          setPreviewTarget(null);
+          previewCtxRef.current?.close().catch(() => {});
+          previewCtxRef.current = null;
+        }}
+        map={previewTarget}
+        audioContext={previewCtxRef.current}
       />
 
       {/* 阶段统计弹窗（点击统计按钮打开） */}

@@ -101,6 +101,7 @@ export default defineConfig(({ mode }) => {
             if (!id.includes("node_modules")) return;
             if (/[\\/]node_modules[\\/]vditor[\\/]/.test(id)) return "vditor";
             if (/[\\/]node_modules[\\/]jszip[\\/]/.test(id)) return "jszip";
+            if (/[\\/]node_modules[\\/]replayviewer-js[\\/]/.test(id)) return "replayviewer";
             if (/[\\/]node_modules[\\/]date-fns[\\/]/.test(id)) return "date-fns";
             if (/[\\/]node_modules[\\/]gsap[\\/]/.test(id)) return "gsap";
             if (/[\\/]node_modules[\\/](@radix-ui|@base-ui)[\\/]/.test(id)) return "ui-vendor";

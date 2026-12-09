@@ -106,3 +106,13 @@
 
   --pc-cream: #fdf6ee;
 }
+
+/* replayviewer Auto 预览：解析 / 皮肤阶段的不定进度条 */
+@keyframes pc-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}

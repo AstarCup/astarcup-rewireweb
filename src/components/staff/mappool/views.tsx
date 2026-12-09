@@ -1,5 +1,12 @@
 import type { ReactElement } from "react";
-import { CircleArrowRight, Clipboard, Download, Globe, MessageSquare } from "lucide-react";
+import {
+  CircleArrowRight,
+  CirclePlay,
+  Clipboard,
+  Download,
+  Globe,
+  MessageSquare,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,14 +20,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import {
-  MOD_COLORS,
-  MOD_DISPLAY,
-  modBadgeStyle,
-  modBase,
-  modFg,
-  modTextOnPaper,
-} from "@/lib/mods";
+import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
 import ModChips from "./ModChips";
 import { CATEGORY_LABEL, seasonLabel } from "@/lib/types";
 import { cn, fmt, formatDateTime, osuAvatarUrl } from "@/lib/utils";
@@ -36,6 +36,8 @@ export interface MapViewActions {
   onAdjust: (m: MapSelection) => void;
   onDelete: (m: MapSelection) => void;
   onCopyBid: (m: MapSelection) => void;
+  /** 卡片封面中心的播放按钮：弹窗用 replayviewer-js Auto 播放该图 */
+  onPreview: (m: MapSelection) => void;
 }
 
 /** osu! 圆形图标（osu:// 链接用） */
@@ -471,6 +473,21 @@ export function MapCardView({
                       {m.coverUrl && (
                         <img src={m.coverUrl} alt="" className="h-full w-full object-cover" />
                       )}
+                      {/* 封面中心：Auto 预览按钮（原创/定制图没有 sid，无法从 Sayobot 取谱） */}
+                      {m.beatmapsetId != null && m.beatmapsetId > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            actions.onPreview(m);
+                          }}
+                          title="Auto 预览（replayviewer-js）"
+                          aria-label={`Auto 预览 ${m.artist ?? ""} - ${m.title}`}
+                          className="absolute inset-0 m-auto grid h-12 w-12 place-items-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] transition hover:scale-110"
+                        >
+                          <CirclePlay className="h-11 w-11" strokeWidth={2} />
+                        </button>
+                      )}
                       {m.approved && (
                         <span className="absolute right-3 top-2 rounded-lg bg-pc-teal/90 px-2 py-0.5 text-xs font-bold text-pc-cream">
                           过审
@@ -508,7 +525,6 @@ export function MapCardView({
                             {m.modPosition != null ? ` ${m.modPosition}` : ""}
                           </span>
                           <ModChips map={m} />
-
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {!m.approved && (
