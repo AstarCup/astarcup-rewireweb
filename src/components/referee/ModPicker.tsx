@@ -2,11 +2,11 @@
  * mod 选择器：已选 mod 列表（可调参数）+「添加 mod」弹出选择。
  * mod 种类与参数定义来自 src/data/OsuModsEntries.json，图标为 osu! 官方 mod 图标。
  */
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import modsEntries from "@/data/OsuModsEntries.json";
 import type { RefMod } from "@/lib/ref";
 import { cn } from "@/lib/utils";
-import { Plus, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -102,15 +102,65 @@ interface ModPickerProps {
 /** 已选 mod 列表 + 内联展开的 mod 点选面板（不能用 Popover：模态 Dialog 的滚动锁会拦掉弹层滚轮） */
 export default function ModPicker({ value, onChange }: ModPickerProps) {
   const [addOpen, setAddOpen] = useState(false);
-  const toggleMod = (acronym: string) => {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // 点「添加 mod」后焦点直接落在搜索框
+  useEffect(() => {
+    if (searchOpen) inputRef.current?.focus();
+  }, [searchOpen]);
+
+  // 按缩写 / 名称 / 类型过滤，缩写完全匹配排第一
+  const searchResults = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return MODS;
+    return MODS.filter(
+      (m) =>
+        m.Acronym.toLowerCase().includes(q) ||
+        m.Name.toLowerCase().includes(q) ||
+        m.Type.toLowerCase().includes(q),
+    ).sort((a, b) => {
+      const ae = a.Acronym.toLowerCase() === q ? 0 : 1;
+      const be = b.Acronym.toLowerCase() === q ? 0 : 1;
+      return ae - be;
+    });
+  }, [search]);
+
+  const addMod = (acronym: string) => {
+    if (value.some((m) => m.acronym === acronym)) return;
     const entry = BY_ACRONYM.get(acronym);
     if (!entry) return;
+    const settings = defaultSettings(entry);
+    onChange([...value, settings ? { acronym, settings } : { acronym }]);
+  };
+
+  const toggleMod = (acronym: string) => {
     if (value.some((m) => m.acronym === acronym)) {
       onChange(value.filter((m) => m.acronym !== acronym));
       return;
     }
-    const settings = defaultSettings(entry);
-    onChange([...value, settings ? { acronym, settings } : { acronym }]);
+    addMod(acronym);
+  };
+
+  /** 回车：把当前匹配的第一个未添加 mod 加进去，清空后继续输入下一个 */
+  const pickSearchResult = () => {
+    const first = searchResults.find((m) => !value.some((v) => v.acronym === m.Acronym));
+    if (first) addMod(first.Acronym);
+    setSearch("");
+    inputRef.current?.focus();
+  };
+
+  const openSearch = () => {
+    setSearch("");
+    setAddOpen(true);
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearch("");
+    setAddOpen(false);
   };
 
   const setSetting = (acronym: string, name: string, v: unknown) => {
@@ -195,19 +245,46 @@ export default function ModPicker({ value, onChange }: ModPickerProps) {
         );
       })}
 
-      {/* 添加 mod：点击展开点选列表（在对话框内部，滚轮可正常滚动） */}
-      <Button
-        variant="outline"
-        size="sm"
-        className="justify-start"
-        onClick={() => setAddOpen((v) => !v)}
-      >
-        <Plus className={cn("h-3.5 w-3.5 transition-transform", addOpen && "rotate-45")} /> 添加 mod
-      </Button>
+      {/* 添加 mod：点击后原位变成搜索框，回车直接选中首个匹配结果 */}
+      {searchOpen ? (
+        <div className="flex items-center gap-1.5 rounded-xl border-2 border-pc-primary bg-(--pc-white) px-2.5 shadow-[2px_2px_0px_rgba(0,0,0,0.08)]">
+          <Search className="h-3.5 w-3.5 shrink-0 text-pc-primary" />
+          <input
+            ref={inputRef}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                pickSearchResult();
+              } else if (e.key === "Escape") {
+                closeSearch();
+              }
+            }}
+            placeholder="搜索 mod（缩写 / 名称），回车添加…"
+            className="h-9 min-w-0 flex-1 border-0 bg-transparent text-xs font-bold text-(--pc-ink) outline-none placeholder:text-(--pc-faint)"
+          />
+          <button
+            type="button"
+            onClick={closeSearch}
+            title="关闭搜索"
+            className="shrink-0 text-(--pc-faint) hover:text-pc-primary"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : (
+        <Button variant="outline" size="sm" className="justify-start" onClick={openSearch}>
+          <Plus className="h-3.5 w-3.5" /> 添加 mod
+        </Button>
+      )}
       {addOpen && (
         <div className="grid max-h-64 gap-2 overflow-y-auto rounded-lg border-2 border-(--pc-border) bg-(--pc-paper) p-2">
+          {searchResults.length === 0 && (
+            <p className="text-[11px] text-(--pc-faint)">没有匹配的 mod</p>
+          )}
           {GROUP_ORDER.map((group) => {
-            const mods = MODS.filter((m) => m.Type === group);
+            const mods = searchResults.filter((m) => m.Type === group);
             if (mods.length === 0) return null;
             return (
               <div key={group} className="grid gap-1">

@@ -13,7 +13,15 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
+import {
+  MOD_COLORS,
+  MOD_DISPLAY,
+  modBadgeStyle,
+  modBase,
+  modFg,
+  modTextOnPaper,
+} from "@/lib/mods";
+import ModChips from "./ModChips";
 import { CATEGORY_LABEL, seasonLabel } from "@/lib/types";
 import { cn, fmt, formatDateTime, osuAvatarUrl } from "@/lib/utils";
 import type { MapComment, MapSelection, Settings } from "@/lib/types";
@@ -148,7 +156,7 @@ export function MapTableView({
                   className="[&_th]:text-inherit"
                   style={{ backgroundColor: modColor, color: modFg(modColor) }}
                 >
-                  <Th className="w-24">MOD</Th>
+                  <Th className="w-20">MOD</Th>
                   <Th className="w-24">BID</Th>
                   <Th className="w-24">封面</Th>
                   <Th>歌曲</Th>
@@ -169,24 +177,23 @@ export function MapTableView({
                   return (
                     <MapContextMenu key={m.id} map={m} actions={actions}>
                       <tr className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)">
-                        <td className="px-3 py-2.5">
-                          <span
-                            className="text-sm font-bold"
-                            style={{ color: modTextOnPaper(modColor) }}
-                          >
-                            {modBase(m)}
-                            {m.modPosition != null ? ` ${m.modPosition}` : ""}
+                        <td className="relative overflow-visible px-3 py-2.5">
+                          <span className="relative inline-flex items-start">
+                            <span
+                              className="text-sm font-bold leading-none"
+                              style={{ color: modTextOnPaper(modColor) }}
+                            >
+                              {modBase(m)}
+                              {m.modPosition != null ? ` ${m.modPosition}` : ""}
+                            </span>
+                            <div className="absolute left-full -top-6 ml-1 w-max max-w-[160px] z-1">
+                              <ModChips
+                                map={m}
+                                compact
+                                className="w-max rounded-md bg-(--pc-border) px-1 py-1"
+                              />
+                            </div>
                           </span>
-                          {m.selectedMods?.toUpperCase() === "DT" && m.customDTRate != null && (
-                            <span className="block text-xs font-bold text-[#a78bfa]">
-                              x{Number(m.customDTRate).toFixed(2)}
-                            </span>
-                          )}
-                          {m.customModName && (
-                            <span className="block truncate text-xs font-bold text-(--pc-slate)">
-                              {m.customModName}
-                            </span>
-                          )}
                         </td>
                         <td
                           onClick={() => actions.onCopyBid(m)}
@@ -475,6 +482,18 @@ export function MapCardView({
                           测图中
                         </span>
                       )}
+                      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1">
+                        {category === "全部" && m.category && (
+                          <Badge variant="outline">
+                            {CATEGORY_LABEL[m.category] ?? m.category}
+                          </Badge>
+                        )}
+                        {season === "" && m.season && (
+                          <Badge variant="outline">{seasonLabel(settings, m.season)}</Badge>
+                        )}
+                        {m.isOrigin && <Badge variant="blue">原创</Badge>}
+                        {m.isCustome && <Badge variant="yellow">定制</Badge>}
+                      </div>
                     </div>
 
                     <div className="p-4">
@@ -488,26 +507,8 @@ export function MapCardView({
                             {modBase(m)}
                             {m.modPosition != null ? ` ${m.modPosition}` : ""}
                           </span>
-                          {m.customModName && (
-                            <span className="text-xs font-bold text-(--pc-slate)">
-                              {m.customModName}
-                            </span>
-                          )}
-                          {m.selectedMods?.toUpperCase() === "DT" && m.customDTRate != null && (
-                            <span className="text-xs font-bold text-[#a78bfa]">
-                              x{Number(m.customDTRate).toFixed(2)}
-                            </span>
-                          )}
-                          {category === "全部" && m.category && (
-                            <Badge variant="outline">
-                              {CATEGORY_LABEL[m.category] ?? m.category}
-                            </Badge>
-                          )}
-                          {season === "" && m.season && (
-                            <Badge variant="outline">{seasonLabel(settings, m.season)}</Badge>
-                          )}
-                          {m.isOrigin && <Badge variant="blue">原创</Badge>}
-                          {m.isCustome && <Badge variant="yellow">定制</Badge>}
+                          <ModChips map={m} />
+
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {!m.approved && (

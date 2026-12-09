@@ -191,7 +191,6 @@ const PAGE_TITLES: Array<[RegExp, string]> = [
   [/^\/guide(\/|$)/, "手册"],
   [/^\/schedule(\/|$)/, "赛程"],
   [/^\/mappool(\/|$)/, "图池"],
-  [/^\/tools(\/|$)/, "工具"],
   [/^\/registrations(\/|$)/, "选手"],
   [/^\/photos(\/|$)/, "历届"],
   [/^\/contact(\/|$)/, "联系我们"],

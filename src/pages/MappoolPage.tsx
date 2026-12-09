@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { Clipboard, Download, Globe, SlidersHorizontal } from "lucide-react";
+import {
+  Clipboard,
+  Download,
+  Globe,
+  SlidersHorizontal,
+  ToggleLeft,
+  ToggleRight,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -34,6 +41,7 @@ import { site } from "@/lib/site";
 import { EmptyState } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { BulkDownload, OppPoolButton } from "@/components/mappool/MapPoolTools";
+import ModChips from "@/components/staff/mappool/ModChips";
 
 type ViewMode = "card" | "table";
 
@@ -177,20 +185,28 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
             {map.isCustome && <Badge variant="yellow">定制</Badge>}
           </span>
         )}
+        {/* 阶段：封面左下角 */}
+        {map.category && (
+          <span className="absolute bottom-2 left-2">
+            <Badge variant="outline">{CATEGORY_LABEL[map.category] ?? map.category}</Badge>
+          </span>
+        )}
       </div>
       <div className="p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="rounded-lg px-2 py-0.5 text-xs font-bold"
-              style={modBadgeStyle(modColor)}
-            >
-              {map.selectedMods ?? "NM"}
-              {map.modPosition ?? ""}
+            <span className="relative inline-flex items-start">
+              <span
+                className="rounded-lg px-2 py-0.5 text-xs font-bold"
+                style={modBadgeStyle(modColor)}
+              >
+                {map.modGroup ?? "NM"}
+                {map.modPosition ?? ""}
+              </span>
+              <div className="absolute left-full top-0 ml-1 w-max max-w-[160px] z-1">
+                <ModChips map={map} compact />
+              </div>
             </span>
-            {map.category && (
-              <Badge variant="outline">{CATEGORY_LABEL[map.category] ?? map.category}</Badge>
-            )}
           </div>
           <div className="flex items-center gap-1.5">
             <HoverCard openDelay={0} closeDelay={0}>
@@ -356,13 +372,22 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                 title="点击复制 BID"
                 className="cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
               >
-                <td className="px-4 py-3">
-                  <span
-                    className="text-sm font-bold"
-                    style={{ color: modTextOnPaper(MOD_COLORS[modBase(m)] ?? "#666") }}
-                  >
-                    {m.selectedMods ?? "NM"}
-                    {m.modPosition ?? ""}
+                <td className="relative overflow-visible px-4 py-3">
+                  <span className="relative inline-flex items-start">
+                    <span
+                      className="text-sm font-bold"
+                      style={{ color: modTextOnPaper(MOD_COLORS[modBase(m)] ?? "#666") }}
+                    >
+                      {m.modGroup ?? "NM"}
+                      {m.modPosition ?? ""}
+                    </span>
+                    <div className="absolute left-full -top-6 ml-1 w-max max-w-[160px] z-1">
+                      <ModChips
+                        map={m}
+                        compact
+                        className="w-max rounded-md bg-(--pc-border) px-1 py-1"
+                      />
+                    </div>
                   </span>
                 </td>
                 <td className="px-4 py-3">
@@ -550,7 +575,7 @@ export default function MappoolPage() {
   if (String(settings?.mappool_visible ?? "true") === "false") {
     return (
       <div className="bg-(--pc-paper)">
-        <div className="mx-auto max-w-6xl px-4 py-16 md:px-8">
+        <div className="mx-auto max-w-[1600px] px-4 py-16 md:px-8">
           <EmptyState label="图池尚未公开，敬请期待" />
         </div>
       </div>
@@ -639,13 +664,18 @@ export default function MappoolPage() {
         <button
           onClick={toggleUnicode}
           className={cn(
-            "rounded-xl border-2 px-3 text-xs font-bold transition-all duration-200",
+            "inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition-all duration-200",
             compact ? "h-9" : "h-10 px-4 text-sm",
             useUnicode
               ? "border-pc-yellow bg-pc-yellow text-(--pc-on-light)"
               : "border-(--pc-border) bg-(--pc-paper) text-(--pc-slate) hover:text-(--pc-ink)",
           )}
         >
+          {useUnicode ? (
+            <ToggleRight className="h-4 w-4 shrink-0" />
+          ) : (
+            <ToggleLeft className="h-4 w-4 shrink-0" />
+          )}
           原曲名
         </button>
       </div>
@@ -667,7 +697,7 @@ export default function MappoolPage() {
 
   return (
     <div className="bg-(--pc-paper)">
-      <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+      <div className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8">
         {/* 桌面端：顶部完整筛选栏 */}
         <div className="mb-6 hidden sm:block">{filterControls(false)}</div>
 

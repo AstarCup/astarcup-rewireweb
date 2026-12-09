@@ -1,46 +1,27 @@
 /**
  * 公开图池（MapSelection）→ 裁判房间 playlist 的 mod 配置。
- *
- * 图池里的 mod 是展示用的字符串（如 "HD+HR" / "FM" / "DT"），
- * 并可能带自定义 DT 倍率（customDTRate）与自定义 mod 名（customModName）。
+ * modRawJson 为 osu! 标准 mod 数组，直接作为 required mods。
  */
 import type { MapSelection } from "@/lib/types";
 import { expandModsText, type RefMod } from "@/lib/ref";
 import { site } from "@/lib/site";
 
-/** DT/HT 的倍率设置键（osu! API 的 mod settings） */
-const SPEED_CHANGE_KEY = "speed_change";
-
 /** 直接从图池条目推导 required / allowed mod */
 export function poolMapMods(map: MapSelection): { required: RefMod[]; allowed: RefMod[] } {
-  const tokens = (map.selectedMods ?? "NM")
-    .split("+")
-    .map((s) => s.trim().toUpperCase())
-    .filter(Boolean);
-
-  const required: RefMod[] = [];
-  let freeMod = false;
-
-  for (const token of tokens) {
-    if (token === "NM" || token === "TB") continue;
-    if (token === "FM") {
-      freeMod = true;
-      continue;
-    }
-    // LZ = 自定义 mod（名字另存 customModName），无法直接映射，交给裁判手填
-    if (token === "LZ") continue;
-
-    const rate = Number(map.customDTRate);
-    if ((token === "DT" || token === "HT") && map.customDTRate != null && rate > 0) {
-      required.push({ acronym: token, settings: { [SPEED_CHANGE_KEY]: rate } });
-      continue;
-    }
-    required.push({ acronym: token });
-  }
-
+  const group = (map.modGroup ?? "NM").toUpperCase();
+  const freeMod = group.split("+").some((s) => s.trim() === "FM");
+  const allowed = freeMod ? expandModsText("FM", 0).allowed : [];
+  const raw = map.modRawJson;
   return {
-    required,
-    allowed: freeMod ? expandModsText("FM", 0).allowed : [],
+    required: Array.isArray(raw)
+      ? raw
+          .filter((m): m is RefMod => !!m && typeof m.acronym === "string" && m.acronym.length > 0)
+          .map((m) => ({
+            acronym: m.acronym.toUpperCase(),
+            ...(m.settings ? { settings: m.settings } : {}),
+          }))
+      : [],
+    allowed,
   };
 }
 

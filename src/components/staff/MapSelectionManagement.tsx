@@ -62,10 +62,12 @@ import type {
 } from "@/lib/types";
 
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { MOD_DISPLAY, modBase } from "@/lib/mods";
+import { modBase, buildModRawJson } from "@/lib/mods";
 import { StageStatCard, STAT_FIELDS } from "./mappool/stats";
 import { CommentDialog, BatchApproveDialog, AdjustStatsDialog } from "./mappool/dialogs";
 import ModPositionPicker from "./mappool/ModPositionPicker";
+import ModPicker from "@/components/referee/ModPicker";
+import type { RefMod } from "@/lib/ref";
 import ModToggle from "./mappool/ModToggle";
 import { groupMaps } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
@@ -293,7 +295,7 @@ export default function MapSelectionManagement() {
         m.artist,
         m.version,
         m.creator,
-        m.selectedMods,
+        m.modGroup,
         m.modPosition,
         `${modBase(m)}${m.modPosition ?? ""}`,
         m.comment,
@@ -338,12 +340,12 @@ export default function MapSelectionManagement() {
       const k = modBase(m);
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
-    const order = MODS_ORDER as readonly string[];
     return [
       { key: "全部", label: `全部 (${data?.length ?? 0})` },
-      ...Array.from(counts.entries())
-        .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-        .map(([k, n]) => ({ key: k, label: `${MOD_DISPLAY[k] ?? k} ${n} 张` })),
+      ...(MODS_ORDER as readonly string[]).map((k) => ({
+        key: k,
+        label: `${k} ${counts.get(k) ?? 0} 张`,
+      })),
     ];
   }, [data]);
 
@@ -400,8 +402,9 @@ export default function MapSelectionManagement() {
   const [addCategory, setAddCategory] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
   const [calcBusy, setCalcBusy] = useState(false);
-  const [customModName, setCustomModName] = useState("");
-  const [customDTRate, setCustomDTRate] = useState("");
+  const [modRaw, setModRaw] = useState<RefMod[]>([]);
+  /** 解析出的原始数值（用于和新计算结果对比） */
+  const [baseStats, setBaseStats] = useState<Record<string, string>>({});
   const [formStats, setFormStats] = useState<Record<string, string>>({
     star: "",
     ar: "",
@@ -431,11 +434,18 @@ export default function MapSelectionManagement() {
   };
 
   const pickedInfo = parseResult.find((p) => String(p.id) === picked);
+  /** 谱面信息必须有效（有 id / 标题 / 版本），且属性不能全空 */
+  const beatmapReady =
+    !!pickedInfo &&
+    !!pickedInfo.id &&
+    !!pickedInfo.title?.trim() &&
+    !!pickedInfo.version?.trim() &&
+    Object.values(formStats).some((v) => v.trim() !== "");
 
   // 选中难度时用解析结果初始化表单参数
   useEffect(() => {
     if (!pickedInfo) return;
-    setFormStats({
+    const initial = {
       star: pickedInfo.star_rating != null ? fmt(pickedInfo.star_rating, 2) : "",
       ar: pickedInfo.ar != null ? fmt(pickedInfo.ar, 2) : "",
       cs: pickedInfo.cs != null ? fmt(pickedInfo.cs, 2) : "",
@@ -444,7 +454,9 @@ export default function MapSelectionManagement() {
       bpm: pickedInfo.bpm != null ? fmt(pickedInfo.bpm, 2) : "",
       length: pickedInfo.total_length != null ? fmt(pickedInfo.total_length, 0) : "",
       maxCombo: pickedInfo.maxCombo != null ? fmt(pickedInfo.maxCombo, 0) : "",
-    });
+    };
+    setFormStats(initial);
+    setBaseStats(initial);
   }, [pickedInfo]);
 
   // 解析后即时重复检测：相同 BID / SID / 歌曲名，并标出重复项已存在的位置（赛季 + 阶段）
@@ -479,23 +491,15 @@ export default function MapSelectionManagement() {
   // 自动重算：切换 MOD / DT 倍率输入完成时调用。
   // 允许显式传入当次的 mods / 倍率，避免 React setState 尚未生效导致拿到旧值。
   const calcSeq = useRef(0);
-  const calculateModStats = async (opts?: {
-    mods?: string;
-    customDTRate?: string;
-    showToast?: boolean;
-  }) => {
+  const calculateModStats = async (opts?: { modsRaw?: RefMod[] }) => {
     if (!pickedInfo) return;
-    const reqMods = opts?.mods ?? mods;
-    const reqRate = opts?.customDTRate ?? customDTRate;
+    // 数值一律以 MOD选择器（RefMod[]）为准，不再用 MOD组字符串。
+    const reqRaw = opts?.modsRaw ?? modRaw;
     const seq = ++calcSeq.current;
     setCalcBusy(true);
     const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
       beatmap: pickedInfo,
-      mods: reqMods,
-      customSettings: {
-        customModName: reqMods === "LZ" ? customModName || null : null,
-        customDTRate: reqRate ? Number(reqRate) : null,
-      },
+      mods: reqRaw,
     });
     if (seq !== calcSeq.current) return; // 已有更新的请求，丢弃旧结果
     setCalcBusy(false);
@@ -512,25 +516,28 @@ export default function MapSelectionManagement() {
         length: fmt(s.totalLength, 0),
         maxCombo: fmt(s.maxCombo, 0),
       });
-      if (opts?.showToast) toast({ title: "Mod 属性已计算" });
-    } else {
-      toast({ variant: "destructive", title: "计算失败" });
     }
   };
 
-  // MOD 切换：非 LZ 自动重算；LZ 不自动算（保留当前属性供手填）
+  // MOD 切换：给 MOD选择器填入默认配置，非 LZ / TB 自动重算
   const handleModChange = (v: string) => {
     setMods(v);
-    if (v !== "LZ") setCustomModName("");
-    if (v !== "DT") setCustomDTRate("");
-    // LZ / TB 不自动算：LZ 是 lazer 自定义 mod，TB 是平局决胜，都保留当前属性手填
-    if (v !== "LZ" && v !== "TB")
-      void calculateModStats({ mods: v, customDTRate: v === "DT" ? customDTRate : "" });
+    const nextRaw = buildModRawJson(v);
+    setModRaw(nextRaw);
+    if (v !== "LZ" && v !== "TB") void calculateModStats({ modsRaw: nextRaw });
   };
 
   const addSelection = async () => {
+    if (!addSeason || !addCategory) {
+      toast({ title: "请先选择赛季和阶段", variant: "destructive" });
+      return;
+    }
     if (!pickedInfo) {
       toast({ title: "请先解析并选择难度" });
+      return;
+    }
+    if (!beatmapReady) {
+      toast({ title: "谱面信息为空或不完整", variant: "destructive" });
       return;
     }
     setBusy("add");
@@ -538,7 +545,8 @@ export default function MapSelectionManagement() {
     const res = await api.post("/api/map-selections", {
       selectedBy: user?.osuId ?? "",
       url: pickedInfo.url ?? bmUrl,
-      selectedMods: mods,
+      modGroup: mods,
+      modRawJson: modRaw,
       modPosition: modPosition ? Number(modPosition) : null,
       comment: comment || null,
       approved,
@@ -552,8 +560,6 @@ export default function MapSelectionManagement() {
         maxCombo: num(formStats.maxCombo),
         starRating: num(formStats.star),
       },
-      customModName: customModName || undefined,
-      customDTRate: customDTRate ? Number(customDTRate) : undefined,
       beatmapId: pickedInfo.id,
       beatmapsetId: pickedInfo.beatmapsetId,
       season: addSeason || null,
@@ -571,8 +577,6 @@ export default function MapSelectionManagement() {
       setComment("");
       setModPosition("");
       setApproved(false);
-      setCustomModName("");
-      setCustomDTRate("");
       void load();
     } else {
       toast({ variant: "destructive", title: "添加失败" });
@@ -677,8 +681,7 @@ export default function MapSelectionManagement() {
             if (o) {
               setAddSeason(seasonOptions[seasonOptions.length - 1]?.value ?? "");
             } else {
-              setCustomModName("");
-              setCustomDTRate("");
+              setModRaw([]);
               setAddSeason("");
               setMapType("normal");
               setFormStats({
@@ -752,6 +755,9 @@ export default function MapSelectionManagement() {
                   </Select>
                 </div>
               </div>
+              {(!addSeason || !addCategory) && (
+                <p className="text-xs font-bold text-pc-primary">请先选择赛季和阶段</p>
+              )}
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1 basis-full grid gap-1.5 min-[768px]:basis-auto">
                   <Label>谱面链接</Label>
@@ -827,59 +833,24 @@ export default function MapSelectionManagement() {
               {pickedInfo && (
                 <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
                   <div className="grid min-w-0 gap-1.5">
-                    <Label>MOD</Label>
+                    <Label>MOD组</Label>
                     <ModToggle value={mods} onChange={handleModChange} loading={calcBusy} />
                   </div>
                   <div className="grid min-w-0 gap-1.5">
-                    <Label>MOD 位置</Label>
+                    <Label>MOD位</Label>
                     <ModPositionPicker value={modPosition} onChange={setModPosition} />
                   </div>
                 </div>
               )}
-              {/* 自定义 Mod 名：仅 LZ 时显示，紧跟在 MOD 选择下面（填完可手动重算） */}
-              {pickedInfo && mods === "LZ" && (
+              {pickedInfo && (
                 <div className="grid min-w-0 gap-1.5">
-                  <Label>自定义 Mod 名（可选）</Label>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Input
-                      value={customModName}
-                      onChange={(e) => setCustomModName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter")
-                          void calculateModStats({ mods: "LZ", showToast: true });
-                      }}
-                      placeholder="如 DA"
-                      className="min-w-0 flex-1"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void calculateModStats({ mods: "LZ", showToast: true })}
-                      disabled={calcBusy}
-                      className="shrink-0"
-                    >
-                      {calcBusy ? "计算中…" : "重新计算"}
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {/* 自定义 DT 倍率：仅 DT 时显示，紧跟在 MOD 选择下面 */}
-              {pickedInfo && mods === "DT" && (
-                <div className="grid min-w-0 gap-1.5">
-                  <Label>自定义 DT 倍率（可选）</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={customDTRate}
-                    onChange={(e) => setCustomDTRate(e.target.value)}
-                    onBlur={(e) => {
-                      void calculateModStats({ mods: "DT", customDTRate: e.target.value });
+                  <Label>MOD选择器</Label>
+                  <ModPicker
+                    value={modRaw}
+                    onChange={(next) => {
+                      setModRaw(next);
+                      void calculateModStats({ modsRaw: next });
                     }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
-                    placeholder="如 1.5"
                   />
                 </div>
               )}
@@ -891,10 +862,15 @@ export default function MapSelectionManagement() {
                       return (
                         <label
                           key={key}
-                          className="block min-w-0 rounded-lg bg-(--pc-paper) px-2 py-1.5"
+                          className="block min-w-0 rounded-lg bg-(--pc-border)/40 px-2 py-1.5"
                         >
-                          <span className="block text-left text-[10px] leading-none text-(--pc-faint)">
+                          <span className="flex items-center justify-between gap-1 text-left text-[10px] leading-none text-(--pc-faint)">
                             {field.label}
+                            {baseStats[key] && baseStats[key] !== formStats[key] && (
+                              <span className="shrink-0 font-bold text-pc-primary">
+                                {baseStats[key]} → {formStats[key] || "-"}
+                              </span>
+                            )}
                           </span>
                           <input
                             aria-label={field.label}
@@ -902,7 +878,12 @@ export default function MapSelectionManagement() {
                             step="any"
                             value={formStats[key]}
                             onChange={(e) => setFormStats((s) => ({ ...s, [key]: e.target.value }))}
-                            className="mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none"
+                            className={cn(
+                              "mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none",
+                              baseStats[key] &&
+                                baseStats[key] !== formStats[key] &&
+                                "text-pc-primary",
+                            )}
                           />
                         </label>
                       );
@@ -920,6 +901,14 @@ export default function MapSelectionManagement() {
               </div>
             </div>
             <DialogFooter className="mt-3 max-[767px]:grid max-[767px]:grid-cols-2">
+              <Button
+                variant="outline"
+                onClick={() => void calculateModStats()}
+                disabled={calcBusy || !pickedInfo}
+                className="mr-auto max-[767px]:col-span-2 max-[767px]:w-full"
+              >
+                {calcBusy ? "计算中…" : "手动重新计算"}
+              </Button>
               <DialogClose asChild>
                 <Button variant="outline" className="max-[767px]:w-full">
                   取消
@@ -928,7 +917,7 @@ export default function MapSelectionManagement() {
               <Button
                 variant="primary"
                 onClick={addSelection}
-                disabled={busy === "add"}
+                disabled={busy === "add" || !addSeason || !addCategory || !beatmapReady}
                 className="max-[767px]:w-full"
               >
                 {busy === "add" ? "提交中…" : "添加"}

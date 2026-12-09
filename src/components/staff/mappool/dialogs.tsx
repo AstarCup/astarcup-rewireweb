@@ -3,7 +3,6 @@ import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { api, qs } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -24,13 +23,16 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { MOD_COLORS, modBadgeStyle, modBase } from "@/lib/mods";
+import { MOD_COLORS, modBadgeStyle, modBase, buildModRawJson } from "@/lib/mods";
+import ModChips from "./ModChips";
 import { CATEGORY_OPTIONS, seasonOptions as buildSeasonOptions } from "@/lib/types";
-import { fmt, osuAvatarUrl } from "@/lib/utils";
+import { cn, fmt, osuAvatarUrl } from "@/lib/utils";
 import type { MapSelection, MapComment, ModStatsResult } from "@/lib/types";
 import { STAT_FIELDS } from "./stats";
 import ModPositionPicker from "./ModPositionPicker";
 import ModToggle from "./ModToggle";
+import ModPicker from "@/components/referee/ModPicker";
+import type { RefMod } from "@/lib/ref";
 
 export function CommentDialog({
   open,
@@ -195,16 +197,7 @@ export function BatchApproveDialog({
                     >
                       {`${modBase(m)}${m.modPosition ?? ""}`}
                     </span>
-                    {m.selectedMods?.toUpperCase() === "DT" && m.customDTRate != null && (
-                      <span className="ml-1 text-xs font-bold text-[#a78bfa]">
-                        x{Number(m.customDTRate).toFixed(2)}
-                      </span>
-                    )}
-                    {m.customModName && (
-                      <span className="ml-1 text-xs font-bold text-(--pc-slate)">
-                        {m.customModName}
-                      </span>
-                    )}
+                    <ModChips map={m} className="ml-1" />
                   </td>
                   <td className="px-3 py-2 font-bold text-(--pc-ink)">{m.title}</td>
                   <td className="px-3 py-2 text-(--pc-slate)">{m.version}</td>
@@ -243,30 +236,35 @@ export function AdjustStatsDialog({
   const { settings } = useApp();
   const seasonOptions = buildSeasonOptions(settings);
   const [busy, setBusy] = useState(false);
+  /** 打开弹窗时的原始数值（用于和新计算结果对比） */
+  const [baseValues, setBaseValues] = useState<Record<string, string>>({});
   const [values, setValues] = useState<Record<string, string>>({});
   const [season, setSeason] = useState("");
   const [category, setCategory] = useState("");
   const [mods, setMods] = useState("NM");
   const [modPosition, setModPosition] = useState("");
-  const [customModName, setCustomModName] = useState("");
-  const [customDTRate, setCustomDTRate] = useState("");
+  const [modRaw, setModRaw] = useState<RefMod[]>([]);
   const [comment, setComment] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
   const [calcBusy, setCalcBusy] = useState(false);
   const calcSeq = useRef(0);
 
-  /** 手动重算：用当前弹窗里的 MOD / 自定义配置重算并回填属性（与添加选图同款） */
-  const calculateModStats = async () => {
+  /** MOD组变化时同步刷新 MOD选择器（modRawJson）并重算 */
+  const handleModChange = (v: string) => {
+    setMods(v);
+    const nextRaw = buildModRawJson(v);
+    setModRaw(nextRaw);
+    if (v !== "LZ" && v !== "TB") void calculateModStats(nextRaw);
+  };
+
+  /** 重算：数值以 MOD选择器（RefMod[]）为准，不再用 MOD组字符串 */
+  const calculateModStats = async (modsRawOverride?: RefMod[]) => {
     if (!map) return;
     const seq = ++calcSeq.current;
     setCalcBusy(true);
     const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
       beatmap: { id: map.beatmapId, beatmapsetId: map.beatmapsetId },
-      mods,
-      customSettings: {
-        customModName: mods === "LZ" ? customModName || null : null,
-        customDTRate: mods === "DT" && customDTRate ? Number(customDTRate) : null,
-      },
+      mods: modsRawOverride ?? modRaw,
     });
     if (seq !== calcSeq.current) return;
     setCalcBusy(false);
@@ -282,15 +280,12 @@ export function AdjustStatsDialog({
         length: fmt(s.totalLength, 0),
         maxCombo: fmt(s.maxCombo, 0),
       });
-      toast({ title: "Mod 属性已计算" });
-    } else {
-      toast({ variant: "destructive", title: "计算失败" });
     }
   };
 
   useEffect(() => {
     if (!map) return;
-    setValues({
+    const initial = {
       star: fmt(map.starRating, 2),
       ar: fmt(map.ar, 2),
       cs: fmt(map.cs, 2),
@@ -299,13 +294,14 @@ export function AdjustStatsDialog({
       bpm: fmt(map.bpm, 2),
       length: fmt(map.totalLength, 0),
       maxCombo: fmt(map.maxCombo, 0),
-    });
+    };
+    setValues(initial);
+    setBaseValues(initial);
     setSeason(map.season ?? "");
     setCategory(map.category ?? "");
     setMods(modBase(map));
+    setModRaw(map.modRawJson ?? buildModRawJson(modBase(map)));
     setModPosition(map.modPosition != null ? String(map.modPosition) : "");
-    setCustomModName(map.customModName ?? "");
-    setCustomDTRate(map.customDTRate != null ? String(map.customDTRate) : "");
     setComment(map.comment ?? "");
     setMapType(map.isCustome ? "custom" : map.isOrigin ? "original" : "normal");
   }, [map]);
@@ -326,13 +322,10 @@ export function AdjustStatsDialog({
     // 赛季/阶段/MOD/MOD 位仅当发生变化时才提交，避免覆盖自定义 MOD 配置
     if (season !== (map.season ?? "")) body.season = season || null;
     if (category !== (map.category ?? "")) body.category = category || null;
-    if (mods !== modBase(map)) body.selectedMods = mods;
+    body.modGroup = mods;
+    body.modRawJson = modRaw;
     if (modPosition !== (map.modPosition != null ? String(map.modPosition) : "")) {
       body.modPosition = modPosition.trim() === "" ? null : Number(modPosition);
-    }
-    if (customModName !== (map.customModName ?? "")) body.customModName = customModName || null;
-    if (customDTRate !== (map.customDTRate != null ? String(map.customDTRate) : "")) {
-      body.customDTRate = customDTRate.trim() === "" ? null : Number(customDTRate);
     }
     if (comment !== (map.comment ?? "")) body.comment = comment || null;
     const origType = map.isCustome ? "custom" : map.isOrigin ? "original" : "normal";
@@ -408,24 +401,42 @@ export function AdjustStatsDialog({
             </Select>
           </div>
         </div>
-        {/* MOD + MOD 位：与添加选图一致，一行两个 */}
+        {/* MOD组 + MOD位 + MOD选择器：与添加选图一致 */}
         <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-2">
           <div className="grid min-w-0 gap-1.5">
-            <Label>MOD</Label>
-            <ModToggle value={mods} onChange={setMods} />
+            <Label>MOD组</Label>
+            <ModToggle value={mods} onChange={handleModChange} />
           </div>
           <div className="grid min-w-0 gap-1.5">
-            <Label>MOD 位</Label>
+            <Label>MOD位</Label>
             <ModPositionPicker value={modPosition} onChange={setModPosition} />
           </div>
+        </div>
+        <div className="grid min-w-0 gap-1.5">
+          <Label>MOD选择器</Label>
+          <ModPicker
+            value={modRaw}
+            onChange={(next) => {
+              setModRaw(next);
+              void calculateModStats(next);
+            }}
+          />
         </div>
         <div className="grid min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
           {(["cs", "ar", "od", "hp", "length", "maxCombo", "bpm", "star"] as const).map((key) => {
             const field = STAT_FIELDS.find((f) => f.key === key)!;
             return (
-              <label key={key} className="block min-w-0 rounded-lg bg-(--pc-paper) px-2 py-1.5">
-                <span className="block text-left text-[10px] leading-none text-(--pc-faint)">
+              <label
+                key={key}
+                className="block min-w-0 rounded-lg bg-(--pc-border)/40 px-2 py-1.5"
+              >
+                <span className="flex items-center justify-between gap-1 text-left text-[10px] leading-none text-(--pc-faint)">
                   {field.label}
+                  {baseValues[key] && baseValues[key] !== values[key] && (
+                    <span className="shrink-0 font-bold text-pc-primary">
+                      {baseValues[key]} → {values[key] || "-"}
+                    </span>
+                  )}
                 </span>
                 <input
                   aria-label={field.label}
@@ -433,37 +444,15 @@ export function AdjustStatsDialog({
                   step="any"
                   value={values[key]}
                   onChange={(e) => setValues((s) => ({ ...s, [key]: e.target.value }))}
-                  className="mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none"
+                  className={cn(
+                    "mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none",
+                    baseValues[key] && baseValues[key] !== values[key] && "text-pc-primary",
+                  )}
                 />
               </label>
             );
           })}
         </div>
-        {/* 自定义 Mod 名：仅 LZ 时显示，紧跟在 MOD 选择下面 */}
-        {mods === "LZ" && (
-          <div className="grid min-w-0 gap-1.5">
-            <Label>自定义 Mod 名（可选）</Label>
-            <Input
-              value={customModName}
-              onChange={(e) => setCustomModName(e.target.value)}
-              placeholder="如 DA"
-            />
-          </div>
-        )}
-        {/* 自定义 DT 倍率：仅 DT 时显示，紧跟在 MOD 选择下面 */}
-        {mods === "DT" && (
-          <div className="grid min-w-0 gap-1.5">
-            <Label>自定义 DT 倍率（可选）</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              value={customDTRate}
-              onChange={(e) => setCustomDTRate(e.target.value)}
-              placeholder="如 1.5"
-            />
-          </div>
-        )}
         <div className="grid gap-1.5">
           <Label>备注</Label>
           <Textarea

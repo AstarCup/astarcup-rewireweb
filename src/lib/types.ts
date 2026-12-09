@@ -219,6 +219,12 @@ export interface ModdedStats {
   [key: string]: unknown;
 }
 
+/** osu! 标准 mod 条目（与 lib/ref.ts 的 RefMod 同形，参照 OsuModsEntries.json） */
+export interface RawMod {
+  acronym: string;
+  settings?: Record<string, unknown>;
+}
+
 export interface MapSelection {
   id: number;
   beatmapId: number;
@@ -237,8 +243,12 @@ export interface MapSelection {
   cs?: number | null;
   od?: number | null;
   hp?: number | null;
-  selectedMods: string | null;
+  /** MOD 组：HD / DT / HD+HR / LZ / TB / NM / FM */
+  modGroup: string | null;
+  /** MOD 位（组内序号） */
   modPosition?: string | null;
+  /** osu! 标准 mod 数组，形状参照 OsuModsEntries.json / RefMod[] */
+  modRawJson?: RawMod[] | null;
   comment?: string | null;
   selectedBy?: string | null;
   selectedAt?: string | null;
@@ -253,8 +263,6 @@ export interface MapSelection {
   createdAt?: string;
   updatedAt?: string;
   // Admin-extended fields
-  customDTRate?: number | null;
-  customModName?: string | null;
   selectedByUsername?: string | null;
   selectedByAvatar?: string | null;
   moddedStats?: ModdedStats | null;
@@ -307,8 +315,6 @@ export interface ModStatsResult {
     creator: string;
   };
   mods: string;
-  customModName?: string;
-  customDTRate?: number;
 }
 
 export interface Message {

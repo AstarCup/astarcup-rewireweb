@@ -100,12 +100,6 @@ const community = [
   },
 ];
 
-const projectLinks = [
-  { label: "osu! Plus Plus", desc: "OPP 工具箱", to: "/tools" },
-  { label: "Ez2Lazer", desc: "支持 ASIO 的客户端", to: "/tools" },
-  { label: "g0v0 lazer", desc: "咕服专用客户端", to: "/tools" },
-];
-
 const cardBase =
   "flex items-center gap-2.5 rounded-[22px] border-2 border-(--pc-border) bg-(--pc-white)/95 px-4 py-2.5 " +
   "shadow-[3px_3px_0px_rgba(0,0,0,0.1)] backdrop-blur-sm transition-transform duration-200 hover:-translate-y-0.5";
@@ -552,31 +546,6 @@ export default function HomePage() {
                 </div>
               </Piece>
             )}
-
-            {/* 项目与工具 */}
-            <Piece x={350} y={744} width={250} rotate={-1.5}>
-              <div className={panelBase}>
-                <p className="text-[10px] font-bold tracking-[0.18em] text-(--pc-faint) uppercase">
-                  Tools
-                </p>
-                <p className="mt-0.5 text-base font-black text-(--pc-ink)">项目与工具</p>
-                <div className="mt-2 grid gap-1">
-                  {projectLinks.map((l) => (
-                    <Link
-                      key={l.label}
-                      to={l.to}
-                      className="flex items-center justify-between gap-2 rounded-lg px-1.5 py-1.5 text-xs transition hover:bg-pc-primary/10"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-bold text-(--pc-ink)">{l.label}</span>
-                        <span className="block text-[10px] text-(--pc-faint)">{l.desc}</span>
-                      </span>
-                      <ArrowUpRight className="h-3 w-3 shrink-0 text-(--pc-faint)" />
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </Piece>
 
             {/* 最新资讯 */}
             <Piece x={634} y={730} width={740} rotate={1.5}>

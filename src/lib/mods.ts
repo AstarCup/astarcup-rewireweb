@@ -1,4 +1,18 @@
-import type { MapSelection } from "@/lib/types";
+import type { MapSelection, RawMod } from "@/lib/types";
+import modsEntries from "@/data/OsuModsEntries.json";
+
+/** 每个 mod 的默认参数（与 referee ModPicker 的 defaultSettings 一致） */
+const MOD_DEFAULTS = new Map<string, Record<string, unknown>>(
+  (
+    modsEntries as unknown as {
+      Acronym: string;
+      Settings?: { Name: string; Default: unknown }[] | null;
+    }[]
+  ).map((e) => [
+    e.Acronym,
+    Object.fromEntries((e.Settings ?? []).map((s) => [s.Name, s.Default])),
+  ]),
+);
 
 /** Mod 主色（与 Paper Craft 主题一致） */
 export const MOD_COLORS: Record<string, string> = {
@@ -24,7 +38,46 @@ export const MOD_DISPLAY: Record<string, string> = {
 
 /** 取选图的主 Mod（如 "HD+HR" -> "HD"），默认 NM。 */
 export function modBase(m: MapSelection): string {
-  return (m.selectedMods ?? "NM").split("+")[0].toUpperCase() || "NM";
+  return (m.modGroup ?? "NM").split("+")[0].toUpperCase() || "NM";
+}
+
+/**
+ * 由 mod 组构造 osu! 标准 mod 数组，参数取 OsuModsEntries.json 的默认值。
+ * LZ 的实际 lazer mod 完全由 MOD选择器指定，这里不预置。
+ */
+export function buildModRawJson(group: string): RawMod[] {
+  const arr: RawMod[] = [];
+  for (const part of (group ?? "").split("+")) {
+    const token = part.trim().toUpperCase();
+    if (!token || token === "NM" || token === "TB" || token === "FM" || token === "LZ") continue;
+    const settings = MOD_DEFAULTS.get(token) ?? {};
+    arr.push({
+      acronym: token,
+      ...(Object.keys(settings).length ? { settings } : {}),
+    });
+  }
+  return arr;
+}
+
+/**
+ * 用 modRawJson 生成简洁的 mod 文本（支持多 mod）。
+ * 有自定义参数的 mod 用括号包起来，如 `DT(1.3)` / `DA(10,10)`。
+ * null / false / 空串视为未改动的默认值，不显示。
+ */
+export function modRawText(map: MapSelection): string {
+  const raw = map.modRawJson;
+  if (!Array.isArray(raw) || raw.length === 0) return "";
+  return raw
+    .map((m) => {
+      const acronym = (m.acronym ?? "").toUpperCase();
+      if (!acronym) return "";
+      const values = Object.values(m.settings ?? {})
+        .filter((v) => v != null && v !== "" && v !== false)
+        .map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v)));
+      return values.length ? `${acronym}(${values.join(",")})` : acronym;
+    })
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Mod 徽章浅色底上使用的深色字（固定值，避免暗色主题下 --pc-ink 变亮后与亮底撞色） */

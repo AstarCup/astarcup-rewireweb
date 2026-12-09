@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useApp } from "@/lib/app-context";
 import { site } from "@/lib/site";
 
-const INTERNAL_LINKS = [{ to: "/tools", label: "比赛工具" }];
+const INTERNAL_LINKS: { to: string; label: string }[] = [];
 
 const EXTERNAL_LINKS = [
   { label: "osu! 官网", href: site.urls.osu },

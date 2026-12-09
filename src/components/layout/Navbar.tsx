@@ -13,7 +13,6 @@ import {
   Trophy,
   User,
   Users,
-  Wrench,
 } from "lucide-react";
 import Logo from "./Logo";
 import MessageCenter from "./MessageCenter";
@@ -51,7 +50,6 @@ const LINKS = [
   { to: "/guide", label: "手册", Icon: BookOpen, color: "text-pc-blue" },
   { to: "/schedule", label: "赛程", Icon: CalendarDays, color: "text-pc-teal" },
   { to: "/mappool", label: "图池", Icon: MapIcon, color: "text-pc-primary" },
-  { to: "/tools", label: "工具", Icon: Wrench, color: "text-pc-blue" },
   { to: "/registrations", label: "选手", Icon: Users, color: "text-pc-teal" },
   { to: "/photos", label: "历届", Icon: Trophy, color: "text-pc-yellow" },
   { to: "/contact", label: "联系我们", Icon: MessageCircle, color: "text-pc-primary" },

@@ -20,7 +20,6 @@ const GuidePage = lazy(() => import("@/pages/GuidePage"));
 const SchedulePage = lazy(() => import("@/pages/SchedulePage"));
 const MappoolPage = lazy(() => import("@/pages/MappoolPage"));
 const RegistrationsPage = lazy(() => import("@/pages/RegistrationsPage"));
-const ToolsPage = lazy(() => import("@/pages/ToolsPage"));
 const ContactPage = lazy(() => import("@/pages/ContactPage"));
 const PhotosPage = lazy(() => import("@/pages/PhotosPage"));
 const BotBindPage = lazy(() => import("@/pages/BotBindPage"));
@@ -96,7 +95,6 @@ export default function App() {
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/schedule" element={<SchedulePage />} />
           <Route path="/mappool" element={<MappoolPage />} />
-          <Route path="/tools" element={<ToolsPage />} />
           <Route path="/registrations" element={<RegistrationsPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/photos" element={<PhotosPage />} />

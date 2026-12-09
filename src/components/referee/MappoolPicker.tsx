@@ -67,7 +67,7 @@ function categoryLabel(value: string): string {
 }
 
 function slotLabel(m: MapSelection): string {
-  return `${(m.selectedMods ?? "NM").toUpperCase()}${m.modPosition ?? ""}`;
+  return `${(m.modGroup ?? "NM").toUpperCase()}${m.modPosition ?? ""}`;
 }
 
 function mapTitle(m: MapSelection): string {
@@ -203,7 +203,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
         m.title,
         m.artist,
         m.version,
-        m.selectedMods,
+        m.modGroup,
         m.modPosition,
         String(m.beatmapId),
         m.category,
@@ -406,12 +406,6 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
                     <Badge variant="outline">
                       {CATEGORY_LABEL[selected.category] ?? selected.category}
                     </Badge>
-                  )}
-                  {selected.customModName && (
-                    <Badge variant="yellow">{selected.customModName}</Badge>
-                  )}
-                  {selected.customDTRate != null && (
-                    <Badge variant="yellow">DT×{Number(selected.customDTRate)}</Badge>
                   )}
                 </div>
 

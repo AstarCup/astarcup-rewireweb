@@ -144,7 +144,7 @@ export default function ReplayCollectionManagement() {
     const s = m.season || curSeason;
     const c = m.category || (category === "全部" ? "qualification" : category);
     const safeUsername = (user.username || "unknown").replace(/[^a-zA-Z0-9_-]/g, "_");
-    return `${s}/${c}/${m.selectedMods ?? "NM"}${m.modPosition ?? ""}_${m.beatmapId}_${user.osuId}_${safeUsername}.osr`;
+    return `${s}/${c}/${m.modGroup ?? "NM"}${m.modPosition ?? ""}_${m.beatmapId}_${user.osuId}_${safeUsername}.osr`;
   };
 
   const uploadFor = (m: MapSelection, file: File) => {
@@ -307,7 +307,7 @@ export default function ReplayCollectionManagement() {
                           className="absolute left-2 top-2 rounded-lg px-2 py-0.5 text-xs font-bold"
                           style={modBadgeStyle(MOD_COLORS[modBase(m)])}
                         >
-                          {m.selectedMods ?? "NM"}
+                          {m.modGroup ?? "NM"}
                           {m.modPosition ?? ""}
                         </span>
                       </div>
