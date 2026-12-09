@@ -14320,7 +14320,24 @@ function drawHitObjects(ctx, beatmap, skin, timeMs, hitResults = [], spinnerAngl
       }
       const path = getSliderPathForMod(obj, modDiff.flipX, modDiff.flipY);
       const trackColor = skin.config.sliderTrackOverride ?? color;
-      drawSliderBody(ctx, obj, path, radius, isTC ? color : skin.config.sliderBorder, trackColor, modDiff.flipX, modDiff.flipY, qualityTotal, isTC);
+      // Local fork: the slider body shrinks with the ball for every replay.
+      // On repeat slides the ball runs backwards, so show the part ahead of it in that direction.
+      let bodyProgress = 0;
+      let reverse = false;
+      if (timeMs >= obj.time && slideDur > 0) {
+        const sp = (timeMs - obj.time) / slideDur;
+        const slideIndex = Math.floor(sp);
+        if (slideIndex >= obj.slides) {
+          bodyProgress = 1;
+        } else if (slideIndex === obj.slides - 1) {
+          // Only the final pass shrinks with the ball; earlier repeats keep the full body.
+          reverse = slideIndex % 2 === 1;
+          const t = Math.max(0, Math.min(1, sp - slideIndex));
+          // Repeats run backwards: match the library's flipped ball position.
+          bodyProgress = reverse ? 1 - t : t;
+        }
+      }
+      drawSliderBody(ctx, obj, path, radius, isTC ? color : skin.config.sliderBorder, trackColor, modDiff.flipX, modDiff.flipY, qualityTotal, isTC, bodyProgress, reverse);
       ctx.restore();
       continue;
     }
@@ -14585,9 +14602,10 @@ function buildSliderBody(path, radius, borderColor, trackColor, quality, borderO
   const ig = Math.min(255, tg * 1.125 + 63.75);
   const ib = Math.min(255, tb * 1.125 + 63.75);
   const colourAt = (p) => {
-    // Local fork: Traceable keeps only the outline, tinted with the combo colour.
+    // Local fork: Traceable keeps only the outline (same thickness as the normal
+    // slider border), tinted with the combo colour — no shadow, no inner fill.
     if (borderOnly)
-      return p <= SLIDER_BORDER_PORTION ? borderColor : null;
+      return p > SLIDER_SHADOW_PORTION && p <= SLIDER_BORDER_PORTION ? borderColor : null;
     if (p <= SLIDER_SHADOW_PORTION)
       return `rgba(0,0,0,${0.25 * (p / SLIDER_SHADOW_PORTION)})`;
     if (p <= SLIDER_BORDER_PORTION)
@@ -14617,16 +14635,36 @@ function buildSliderBody(path, radius, borderColor, trackColor, quality, borderO
   }
   return { bmp: osc, ox, oy, w, h };
 }
-function drawSliderBody(ctx, slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly = false) {
-  let cached = _sliderBodyCache.get(slider);
-  if (cached === void 0 || cached.radius !== radius || cached.borderColor !== borderColor || cached.trackColor !== trackColor || cached.flipX !== flipX || cached.flipY !== flipY || cached.quality !== quality || cached.borderOnly !== borderOnly) {
-    const built = buildSliderBody(path, radius, borderColor, trackColor, quality, borderOnly);
-    if (built === null)
-      return;
-    cached = { ...built, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly };
-    _sliderBodyCache.set(slider, cached);
+function drawSliderBody(ctx, slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly = false, bodyProgress = 0, reverse = false) {
+  if (bodyProgress >= 1 || path.length < 2)
+    return;
+  let bmp;
+  if (bodyProgress > 0) {
+    // Local fork: the slider body shrinks with the ball — draw only the part ahead of it.
+    const idx = bodyProgress * (path.length - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.min(lo + 1, path.length - 1);
+    const frac = idx - lo;
+    const bx = path[lo].x + (path[hi].x - path[lo].x) * frac;
+    const by = path[lo].y + (path[hi].y - path[lo].y) * frac;
+    const ahead = reverse
+      ? [...path.slice(0, hi), { x: bx, y: by }]
+      : [{ x: bx, y: by }, ...path.slice(hi)];
+    bmp = buildSliderBody(ahead, radius, borderColor, trackColor, quality, borderOnly);
+  } else {
+    let cached = _sliderBodyCache.get(slider);
+    if (cached === void 0 || cached.radius !== radius || cached.borderColor !== borderColor || cached.trackColor !== trackColor || cached.flipX !== flipX || cached.flipY !== flipY || cached.quality !== quality || cached.borderOnly !== borderOnly) {
+      const built = buildSliderBody(path, radius, borderColor, trackColor, quality, borderOnly);
+      if (built === null)
+        return;
+      cached = { ...built, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly };
+      _sliderBodyCache.set(slider, cached);
+    }
+    bmp = cached;
   }
-  ctx.drawImage(cached.bmp, cached.ox, cached.oy, cached.w, cached.h);
+  if (bmp === null || bmp === void 0)
+    return;
+  ctx.drawImage(bmp.bmp, bmp.ox, bmp.oy, bmp.w, bmp.h);
 }
 function pointAtFraction3(path, t) {
   if (path.length === 0)

@@ -66,5 +66,7 @@ const skinZip = await zip.generateAsync({ type: "nodebuffer", compression: "DEFL
 await writeFile(join(OUT, "skin.osk"), skinZip);
 await rm(skinDir, { recursive: true, force: true });
 console.log(`Packed skin.osk (${(skinZip.length / 1024 / 1024).toFixed(1)} MB)`);
+// Split into per-mode packs so the viewer only loads what the current ruleset needs.
+await import("./split-replayviewer-skin.mjs");
 console.log(`Done: ${done} ok, ${failed} failed → ${OUT}`);
 if (failed > 0) process.exitCode = 1;

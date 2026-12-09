@@ -13,6 +13,7 @@ import {
   generateStdAutoReplay,
   generateTaikoAutoReplay,
   loadSkin,
+  mergeSkinAssets,
   md5,
   parseBeatmap,
   synthesizeAutoReplay,
@@ -29,54 +30,71 @@ import { ReplayComments, ReplayMapInfo } from "./ReplayInfoPanel";
 // DT/HT 的音频变速放到 worker 里做，避免切换倍率时主线程卡顿。
 configureWorkers({ stretch: stretchWorkerUrl });
 
-const SKIN_ZIP_URL = `${import.meta.env.BASE_URL}replayviewer/skin.osk`;
+const SKINS_BASE = `${import.meta.env.BASE_URL}replayviewer/skins`;
 const LAZER_URL = `${import.meta.env.BASE_URL}replayviewer/lazer-defaults`;
-const SKIN_CACHE_NAME = "astarcup-replayviewer-skin-v1";
+const SKIN_CACHE_NAME = "astarcup-replayviewer-skin-v2";
+const MODE_SKINS = ["std", "taiko", "catch", "mania"] as const;
+const LOAD_RING_LENGTH = 2 * Math.PI * 15;
 
 type SkinAssets = Awaited<ReturnType<typeof loadSkin>>;
 
-/** skin.osk 原始字节：进程内 Promise + Cache API 双缓存，避免每次预览都下载 4.5MB。 */
-let skinZipPromise: Promise<ArrayBuffer> | null = null;
-function loadSkinZip(): Promise<ArrayBuffer> {
-  if (!skinZipPromise) {
-    skinZipPromise = (async () => {
+/** 各皮肤包原始字节：进程内 Promise + Cache API 双缓存，按 URL 独立缓存。 */
+const skinZipCache = new Map<string, Promise<ArrayBuffer>>();
+function loadSkinZip(url: string): Promise<ArrayBuffer> {
+  let cached = skinZipCache.get(url);
+  if (!cached) {
+    cached = (async () => {
       if (typeof caches !== "undefined") {
         try {
           const cache = await caches.open(SKIN_CACHE_NAME);
-          const hit = await cache.match(SKIN_ZIP_URL);
+          const hit = await cache.match(url);
           if (hit) return await hit.arrayBuffer();
         } catch {
           /* Cache API 不可用时退回网络 */
         }
       }
-      const res = await fetch(SKIN_ZIP_URL, { cache: "force-cache" });
+      const res = await fetch(url, { cache: "force-cache" });
       if (!res.ok) throw new Error(`皮肤加载失败 (${res.status})`);
       const buf = await res.arrayBuffer();
       if (typeof caches !== "undefined") {
         try {
           const cache = await caches.open(SKIN_CACHE_NAME);
-          await cache.put(SKIN_ZIP_URL, new Response(buf.slice(0)));
+          await cache.put(url, new Response(buf.slice(0)));
         } catch {
           /* 缓存写入失败不影响使用 */
         }
       }
       return buf;
     })().catch((e) => {
-      skinZipPromise = null;
+      skinZipCache.delete(url);
       throw e;
     });
+    skinZipCache.set(url, cached);
   }
-  return skinZipPromise;
+  return cached;
 }
 
-/** 解码后的皮肤按 AudioContext 缓存（音频 buffer 与 ctx 绑定，不能跨 ctx 复用）。 */
-const skinByCtx = new WeakMap<AudioContext, Promise<SkinAssets>>();
-function getSkin(ctx: AudioContext): Promise<SkinAssets> {
-  let cached = skinByCtx.get(ctx);
+/** 解码后的皮肤按 AudioContext + 规则集缓存：common + 当前模式包合并。 */
+const skinByCtx = new WeakMap<AudioContext, Map<number, Promise<SkinAssets>>>();
+function getSkin(ctx: AudioContext, mode: number): Promise<SkinAssets> {
+  let byMode = skinByCtx.get(ctx);
+  if (!byMode) {
+    byMode = new Map();
+    skinByCtx.set(ctx, byMode);
+  }
+  let cached = byMode.get(mode);
   if (!cached) {
-    cached = loadSkinZip().then((buf) => loadSkin(buf, ctx));
-    skinByCtx.set(ctx, cached);
-    void cached.catch(() => skinByCtx.delete(ctx));
+    const modeName = MODE_SKINS[mode] ?? "std";
+    cached = Promise.all([
+      loadSkinZip(`${SKINS_BASE}/common.osk`),
+      loadSkinZip(`${SKINS_BASE}/${modeName}.osk`),
+    ])
+      .then(([commonBuf, modeBuf]) =>
+        Promise.all([loadSkin(commonBuf, ctx), loadSkin(modeBuf, ctx)]),
+      )
+      .then(([commonSkin, modeSkin]) => mergeSkinAssets(commonSkin, modeSkin));
+    byMode.set(mode, cached);
+    void cached.catch(() => byMode!.delete(mode));
   }
   return cached;
 }
@@ -223,6 +241,8 @@ export default function AutoReplayDialog({
 
   /** undefined = 空闲；null = 不定进度；0..1 = 下载进度 */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
+  /** 当前加载阶段说明，显示在播放器上 */
+  const [loadingLabel, setLoadingLabel] = useState("");
   /** 播放进度 0..1 */
   const [playProgress, setPlayProgress] = useState(0);
   const [durationMs, setDurationMs] = useState(0);
@@ -276,10 +296,12 @@ export default function AutoReplayDialog({
       if (!ctx) {
         setError("浏览器音频不可用，无法预览");
         setProgress(undefined);
+        setLoadingLabel("");
         return;
       }
       if (!canvasRef.current) return;
       setProgress(0);
+      setLoadingLabel("下载谱面");
       setError("");
       try {
         void ctx.resume();
@@ -290,6 +312,7 @@ export default function AutoReplayDialog({
         if (seq !== loadSeqRef.current) return;
 
         setProgress(null);
+        setLoadingLabel("解析图包");
         const zip = await JSZip.loadAsync(osz);
         const osuEntries = Object.values(zip.files).filter(
           (f) => !f.dir && f.name.toLowerCase().endsWith(".osu"),
@@ -327,6 +350,7 @@ export default function AutoReplayDialog({
         // std auto 生成器要求先做 stacking；mania / catch 与 session 一致跳过。
         if (beatmap.mode === 0 || beatmap.mode === 1) applyStacking(beatmap, modDiff);
 
+        setLoadingLabel("生成 Auto 回放");
         let frames;
         if (beatmap.mode === 0) frames = generateStdAutoReplay(beatmap, modDiff);
         else if (beatmap.mode === 1) frames = generateTaikoAutoReplay(beatmap, modDiff);
@@ -353,7 +377,9 @@ export default function AutoReplayDialog({
         }
         if (seq !== loadSeqRef.current) return;
 
-        const skin = await getSkin(ctx);
+        setLoadingLabel(`加载皮肤（${MODE_SKINS[beatmap.mode] ?? "std"}）`);
+        const skin = await getSkin(ctx, beatmap.mode);
+        setLoadingLabel("初始化播放器");
         const session = await createReplaySession({
           canvas: canvasRef.current,
           audioContext: ctx,
@@ -384,6 +410,7 @@ export default function AutoReplayDialog({
         session.player.play();
         setPlaying(true);
         setProgress(undefined);
+        setLoadingLabel("");
 
         // 播放进度（即使暂停也持续跟踪，拖动定位后立刻反映）
         const tick = () => {
@@ -399,6 +426,7 @@ export default function AutoReplayDialog({
         if (seq !== loadSeqRef.current) return;
         setError(err instanceof Error ? err.message : String(err));
         setProgress(undefined);
+        setLoadingLabel("");
       }
     },
     [stopSession, applyRawMods],
@@ -563,17 +591,49 @@ export default function AutoReplayDialog({
             </div>
           )}
 
-          {/* 加载进度：叠在画面顶部，下载/解析阶段显示 */}
+          {/* 加载状态：画面中心的圆形进度环 */}
           {!error && progress !== undefined && (
-            <div className="absolute inset-x-0 top-0 z-20 h-1.5 bg-black/50">
-              <div
-                className={`h-full rounded-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)] transition-[width] duration-200 ${
-                  progress === null
-                    ? "w-1/3 animate-[pc-indeterminate_1.1s_ease-in-out_infinite]"
-                    : ""
-                }`}
-                style={progress !== null ? { width: `${Math.round(progress * 100)}%` } : undefined}
-              />
+            <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-black/55 px-5 py-4 shadow-lg">
+                <svg
+                  viewBox="0 0 36 36"
+                  className={`h-12 w-12 ${progress === null ? "animate-spin" : "-rotate-90"}`}
+                >
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.2)"
+                    strokeWidth="3"
+                  />
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15"
+                    fill="none"
+                    stroke="#5cb8a5"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeDasharray={
+                      progress === null
+                        ? `${LOAD_RING_LENGTH * 0.7} ${LOAD_RING_LENGTH}`
+                        : LOAD_RING_LENGTH
+                    }
+                    strokeDashoffset={
+                      progress === null
+                        ? 0
+                        : LOAD_RING_LENGTH *
+                          (1 - (typeof progress === "number" ? progress : 0))
+                    }
+                    className="transition-[stroke-dashoffset] duration-200"
+                  />
+                </svg>
+                <p className="text-xs font-medium text-white drop-shadow">
+                  {loadingLabel || "加载中"}
+                  {progress === null ? "…" : ` ${Math.round(progress * 100)}%`}
+                </p>
+              </div>
             </div>
           )}
 
