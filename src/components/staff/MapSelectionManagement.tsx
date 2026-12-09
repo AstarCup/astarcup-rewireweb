@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BarChart3,
   CheckSquare,
@@ -71,7 +71,8 @@ import type { RefMod } from "@/lib/ref";
 import ModToggle from "./mappool/ModToggle";
 import { groupMaps } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
-import AutoReplayDialog from "./mappool/AutoReplayDialog";
+// replayviewer-js / jszip 体积较大，只有点封面预览时才加载，避免拖慢选图页首屏
+const AutoReplayDialog = lazy(() => import("./mappool/AutoReplayDialog"));
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
@@ -95,12 +96,19 @@ export default function MapSelectionManagement() {
   const [modFilter, setModFilter] = useState("全部");
   const [paddingFilter, setPaddingFilter] = useState("全部");
   const [search, setSearch] = useState("");
+  // 输入框保持即时响应，筛选延后 120ms，避免每敲一个字符就重排整张列表
+  const [deferredSearch, setDeferredSearch] = useState(search);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDeferredSearch(search), 120);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [view, setView] = useState<"card" | "table">("card");
   const [visible, setVisible] = useState(60);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState("");
   const [batchOpen, setBatchOpen] = useState(false);
   const [commentsByMap, setCommentsByMap] = useState<Record<string, MapComment[]>>({});
+  const commentsFetchedRef = useRef<Set<number>>(new Set());
   const [statsOpen, setStatsOpen] = useState(false);
 
   const seasonOptions = buildSeasonOptions(settings);
@@ -175,26 +183,10 @@ export default function MapSelectionManagement() {
     });
   }, [data]);
 
-  // Batch-fetch comments for the visible pool.
-  useEffect(() => {
-    const maps = data ?? [];
-    if (maps.length === 0) {
-      setCommentsByMap({});
-      return;
-    }
-    void api
-      .get<Record<string, MapComment[]>>(
-        "/api/map-selections/comments" + qs({ mapSelectionIds: maps.map((m) => m.id).join(",") }),
-      )
-      .then((res) => {
-        if (res.ok) setCommentsByMap(res.data);
-      });
-  }, [data]);
-
   // 搜索支持：普通文字 / BID / SID，以及参数过滤（cs/ar/od/hp/bpm/时长/maxcombo/star，运算符 > < = >= <=）与 bid:/sid: 前缀；用空格或分号分隔多个条件，如 ar>6;cs=5;bid:114514
   const filtered = useMemo(() => {
     const maps = data ?? [];
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     if (!q) {
       return maps.filter((m) => {
         if (modFilter !== "全部" && modBase(m) !== modFilter) return false;
@@ -310,7 +302,7 @@ export default function MapSelectionManagement() {
         .toLowerCase();
       return textTokens.every((t) => hay.includes(t));
     });
-  }, [data, modFilter, paddingFilter, search]);
+  }, [data, modFilter, paddingFilter, deferredSearch]);
 
   // 懒加载：筛选条件变化时重置为初始条数
   useEffect(() => {
@@ -334,6 +326,23 @@ export default function MapSelectionManagement() {
 
   const lazyList = useMemo(() => sorted.slice(0, visible), [sorted, visible]);
   const groups = useMemo(() => groupMaps(lazyList), [lazyList]);
+
+  // 只取当前已加载图的评论并缓存 id：首屏不再一次性拉全赛季几百条，加载更多时增量补齐
+  useEffect(() => {
+    const missing = lazyList
+      .map((m) => m.id)
+      .filter((id) => !commentsFetchedRef.current.has(id));
+    if (missing.length === 0) return;
+    void api
+      .get<Record<string, MapComment[]>>(
+        "/api/map-selections/comments" + qs({ mapSelectionIds: missing.join(",") }),
+      )
+      .then((res) => {
+        if (!res.ok) return;
+        missing.forEach((id) => commentsFetchedRef.current.add(id));
+        setCommentsByMap((prev) => ({ ...prev, ...res.data }));
+      });
+  }, [lazyList]);
 
   const modFilterOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -584,21 +593,27 @@ export default function MapSelectionManagement() {
     }
   };
 
-  const toggleApproved = async (m: MapSelection) => {
-    setBusy(`approved-${m.id}`);
-    const res = await api.patch(`/api/map-selections/${m.id}`, { approved: !m.approved });
-    setBusy("");
-    if (res.ok) void load();
-    else toast({ variant: "destructive", title: "更新失败" });
-  };
+  const toggleApproved = useCallback(
+    async (m: MapSelection) => {
+      setBusy(`approved-${m.id}`);
+      const res = await api.patch(`/api/map-selections/${m.id}`, { approved: !m.approved });
+      setBusy("");
+      if (res.ok) void load();
+      else toast({ variant: "destructive", title: "更新失败" });
+    },
+    [load, toast],
+  );
 
-  const togglePadding = async (m: MapSelection) => {
-    setBusy(`padding-${m.id}`);
-    const res = await api.patch(`/api/map-selections/${m.id}`, { padding: !m.padding });
-    setBusy("");
-    if (res.ok) void load();
-    else toast({ variant: "destructive", title: "更新失败" });
-  };
+  const togglePadding = useCallback(
+    async (m: MapSelection) => {
+      setBusy(`padding-${m.id}`);
+      const res = await api.patch(`/api/map-selections/${m.id}`, { padding: !m.padding });
+      setBusy("");
+      if (res.ok) void load();
+      else toast({ variant: "destructive", title: "更新失败" });
+    },
+    [load, toast],
+  );
 
   const removeMap = async (m: MapSelection) => {
     setBusy(`delete-${m.id}`);
@@ -631,21 +646,24 @@ export default function MapSelectionManagement() {
     }
   };
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = useCallback((id: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
-  const copyBid = (m: MapSelection) => {
-    void navigator.clipboard
-      .writeText(String(m.beatmapId))
-      .then(() => toast({ title: "已复制 BID", description: String(m.beatmapId) }))
-      .catch(() => toast({ variant: "destructive", title: "复制失败" }));
-  };
+  const copyBid = useCallback(
+    (m: MapSelection) => {
+      void navigator.clipboard
+        .writeText(String(m.beatmapId))
+        .then(() => toast({ title: "已复制 BID", description: String(m.beatmapId) }))
+        .catch(() => toast({ variant: "destructive", title: "复制失败" }));
+    },
+    [toast],
+  );
 
   const [commentTarget, setCommentTarget] = useState<MapSelection | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<MapSelection | null>(null);
@@ -653,30 +671,35 @@ export default function MapSelectionManagement() {
   const [previewTarget, setPreviewTarget] = useState<MapSelection | null>(null);
   // AudioContext 必须在用户点击封面的手势里创建，否则会被自动播放策略拦住。
   const previewCtxRef = useRef<AudioContext | null>(null);
+  const onPreview = useCallback((m: MapSelection) => {
+    try {
+      previewCtxRef.current?.close().catch(() => {});
+      previewCtxRef.current = new AudioContext();
+      void previewCtxRef.current.resume();
+    } catch {
+      previewCtxRef.current = null;
+    }
+    setPreviewTarget(m);
+  }, []);
+
+  // 稳定的 actions 引用：避免弹窗/输入状态变化时整张列表跟着重渲染
+  const viewActions = useMemo<MapViewActions>(
+    () => ({
+      onComment: setCommentTarget,
+      onToggleApproved: (m) => void toggleApproved(m),
+      onTogglePadding: (m) => void togglePadding(m),
+      onAdjust: setAdjustTarget,
+      onDelete: setDeleteTarget,
+      onCopyBid: copyBid,
+      onPreview,
+    }),
+    [toggleApproved, togglePadding, copyBid, onPreview],
+  );
 
   if (!seasonReady || loading) return <LoadingBlock label="加载选图中…" />;
   if (error || !data) return <ErrorBlock message={error || "没有数据"} onRetry={load} />;
 
   const selectedMaps = data.filter((m) => selectedIds.has(m.id));
-
-  const viewActions: MapViewActions = {
-    onComment: setCommentTarget,
-    onToggleApproved: (m) => void toggleApproved(m),
-    onTogglePadding: (m) => void togglePadding(m),
-    onAdjust: setAdjustTarget,
-    onDelete: setDeleteTarget,
-    onCopyBid: copyBid,
-    onPreview: (m) => {
-      try {
-        previewCtxRef.current?.close().catch(() => {});
-        previewCtxRef.current = new AudioContext();
-        void previewCtxRef.current.resume();
-      } catch {
-        previewCtxRef.current = null;
-      }
-      setPreviewTarget(m);
-    },
-  };
 
   return (
     <div>
@@ -1187,18 +1210,22 @@ export default function MapSelectionManagement() {
         onSaved={load}
       />
 
-      {/* 封面 Auto 预览：replayviewer-js + Sayobot 谱面 */}
-      <AutoReplayDialog
-        open={!!previewTarget}
-        onOpenChange={(o) => {
-          if (o) return;
-          setPreviewTarget(null);
-          previewCtxRef.current?.close().catch(() => {});
-          previewCtxRef.current = null;
-        }}
-        map={previewTarget}
-        audioContext={previewCtxRef.current}
-      />
+      {/* 封面 Auto 预览：replayviewer-js + Sayobot 谱面（按需加载） */}
+      <Suspense fallback={null}>
+        {previewTarget && (
+          <AutoReplayDialog
+            open
+            onOpenChange={(o) => {
+              if (o) return;
+              setPreviewTarget(null);
+              previewCtxRef.current?.close().catch(() => {});
+              previewCtxRef.current = null;
+            }}
+            map={previewTarget}
+            audioContext={previewCtxRef.current}
+          />
+        )}
+      </Suspense>
 
       {/* 阶段统计弹窗（点击统计按钮打开） */}
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>

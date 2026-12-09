@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { memo, type ReactElement } from "react";
 import {
   CircleArrowRight,
   CirclePlay,
@@ -104,7 +104,7 @@ function MapContextMenu({
 }
 
 /** 表格视图（按 MOD 分组：每组一张表，表头用该 MOD 的配色） */
-export function MapTableView({
+export const MapTableView = memo(function MapTableView({
   groups,
   commentsByMap,
   actions,
@@ -366,7 +366,7 @@ export function MapTableView({
       })}
     </div>
   );
-}
+});
 
 function statCell({
   label,
@@ -403,7 +403,7 @@ function statCell({
 }
 
 /** 卡片视图（按 MOD 分组） */
-export function MapCardView({
+export const MapCardView = memo(function MapCardView({
   groups,
   commentsByMap,
   category,
@@ -471,7 +471,13 @@ export function MapCardView({
                     {/* Cover strip */}
                     <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
                       {m.coverUrl && (
-                        <img src={m.coverUrl} alt="" className="h-full w-full object-cover" />
+                        <img
+                          src={m.coverUrl}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
                       )}
                       {/* 封面中心：Auto 预览按钮（原创/定制图没有 sid，无法从 Sayobot 取谱） */}
                       {m.beatmapsetId != null && m.beatmapsetId > 0 && (
@@ -761,4 +767,4 @@ export function MapCardView({
       ))}
     </div>
   );
-}
+});
