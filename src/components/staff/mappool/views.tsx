@@ -178,7 +178,7 @@ export const MapTableView = memo(function MapTableView({
                   const comments = commentsByMap[String(m.id)] ?? [];
                   return (
                     <MapContextMenu key={m.id} map={m} actions={actions}>
-                      <tr className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)">
+                      <tr className="group border-b border-(--pc-border)/60 hover:bg-(--pc-paper)">
                         <td className="relative overflow-visible px-3 py-2.5">
                           <span className="relative inline-flex items-start">
                             <span
@@ -218,6 +218,21 @@ export const MapTableView = memo(function MapTableView({
                               />
                             ) : (
                               <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
+                            )}
+                            {/* 封面中心：Auto 预览按钮（原创/定制图没有 sid，无法从 Sayobot 取谱） */}
+                            {m.beatmapsetId != null && m.beatmapsetId > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  actions.onPreview(m);
+                                }}
+                                title="Auto 预览（replayviewer-js）"
+                                aria-label={`Auto 预览 ${m.artist ?? ""} - ${m.title}`}
+                                className="absolute inset-0 m-auto grid h-6 w-6 place-items-center text-white opacity-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] transition group-hover:opacity-100 hover:scale-110 focus-visible:opacity-100"
+                              >
+                                <CirclePlay className="h-6 w-6" strokeWidth={2} />
+                              </button>
                             )}
                             {/* 状态：绝对定位到封面右上角 */}
                             <span className="absolute -top-1 -right-1 flex flex-col items-end gap-0.5">
