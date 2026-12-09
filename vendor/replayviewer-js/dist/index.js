@@ -7746,7 +7746,8 @@ function drawModIcons(ctx, row) {
 function drawScore(ctx, scoreFrames, timeMs, skin) {
   const i = findBefore(scoreFrames, timeMs);
   const score = i >= 0 ? scoreFrames[i].score : 0;
-  const text = String(Math.max(0, Math.trunc(score))).padStart(SCORE_DIGITS, "0");
+  // Local fork: no leading zero padding (lazer score display).
+  const text = String(Math.max(0, Math.trunc(score)));
   drawScoreText(ctx, text, SCORE_RIGHT_X, SCORE_Y, SCORE_DIGIT_H, skin?.config.scorePrefix ?? "score", skin);
 }
 function drawHUD(ctx, accFrames, timeMs, skin) {

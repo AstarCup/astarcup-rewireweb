@@ -493,7 +493,7 @@ export const MapCardView = memo(function MapCardView({
                           }}
                           title="Auto 预览（replayviewer-js）"
                           aria-label={`Auto 预览 ${m.artist ?? ""} - ${m.title}`}
-                          className="absolute inset-0 m-auto grid h-12 w-12 place-items-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] transition hover:scale-110"
+                          className="absolute inset-0 m-auto grid h-12 w-12 place-items-center text-white opacity-100 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] transition hover:scale-110 min-[768px]:opacity-0 min-[768px]:group-hover:opacity-100"
                         >
                           <CirclePlay className="h-11 w-11" strokeWidth={2} />
                         </button>

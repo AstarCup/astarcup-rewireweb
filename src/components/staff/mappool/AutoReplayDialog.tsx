@@ -362,19 +362,17 @@ export default function AutoReplayDialog({
         }
         if (frames.length === 0) throw new Error("这张谱面没有可 Auto 的物件");
         const replay = synthesizeAutoReplay(beatmap, hash, frames, mods);
-        // lazer 分支：直接把图池条目的 modRawJson 作为 replay 的 mod 配置，
-        // 这样 DT 倍率 / DA 等自定义参数会真正作用到难度、判定与渲染。
+        // lazer 分支：始终带上 scoreInfo（即使 NM 也是空数组），让难度/判定/计分
+        // 全部走 lazer 新分数计算，而不是 stable 的老计分路径。
         const rawMods = applyRawMods ? target.modRawJson : null;
-        if (Array.isArray(rawMods) && rawMods.length > 0) {
-          replay.scoreInfo = {
-            mods: rawMods
-              .filter((m) => m && typeof m.acronym === "string" && m.acronym.trim())
-              .map((m) => ({
-                acronym: m.acronym.toUpperCase(),
-                ...(m.settings ? { settings: m.settings } : {}),
-              })),
-          };
-        }
+        replay.scoreInfo = {
+          mods: (Array.isArray(rawMods) ? rawMods : [])
+            .filter((m) => m && typeof m.acronym === "string" && m.acronym.trim())
+            .map((m) => ({
+              acronym: m.acronym.toUpperCase(),
+              ...(m.settings ? { settings: m.settings } : {}),
+            })),
+        };
         if (seq !== loadSeqRef.current) return;
 
         setLoadingLabel(`加载皮肤（${MODE_SKINS[beatmap.mode] ?? "std"}）`);
