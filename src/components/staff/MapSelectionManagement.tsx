@@ -673,14 +673,23 @@ export default function MapSelectionManagement() {
   const previewCtxRef = useRef<AudioContext | null>(null);
   const onPreview = useCallback((m: MapSelection) => {
     try {
-      previewCtxRef.current?.close().catch(() => {});
-      previewCtxRef.current = new AudioContext();
+      // 复用同一个 AudioContext：解码后的皮肤与音频 buffer 绑定 ctx，可跨预览命中缓存
+      if (!previewCtxRef.current || previewCtxRef.current.state === "closed") {
+        previewCtxRef.current = new AudioContext();
+      }
       void previewCtxRef.current.resume();
     } catch {
       previewCtxRef.current = null;
     }
     setPreviewTarget(m);
   }, []);
+  useEffect(
+    () => () => {
+      previewCtxRef.current?.close().catch(() => {});
+      previewCtxRef.current = null;
+    },
+    [],
+  );
 
   // 稳定的 actions 引用：避免弹窗/输入状态变化时整张列表跟着重渲染
   const viewActions = useMemo<MapViewActions>(
@@ -1218,10 +1227,10 @@ export default function MapSelectionManagement() {
             onOpenChange={(o) => {
               if (o) return;
               setPreviewTarget(null);
-              previewCtxRef.current?.close().catch(() => {});
-              previewCtxRef.current = null;
+              // 不关闭 AudioContext：下次预览复用，命中皮肤解码缓存
             }}
             map={previewTarget}
+            comments={commentsByMap[String(previewTarget.id)] ?? []}
             audioContext={previewCtxRef.current}
           />
         )}

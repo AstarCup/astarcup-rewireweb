@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Maximize2, Minimize2, Pause, Play, RotateCcw, Settings2 } from "lucide-react";
+import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import {
   Mod,
   applyStacking,
@@ -22,20 +22,64 @@ import {
 } from "replayviewer-js";
 import stretchWorkerUrl from "replayviewer-js/stretch-worker.js?url";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import type { MapSelection, RawMod } from "@/lib/types";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import type { MapComment, MapSelection, RawMod } from "@/lib/types";
+import { ReplayComments, ReplayMapInfo } from "./ReplayInfoPanel";
 
 // DT/HT 的音频变速放到 worker 里做，避免切换倍率时主线程卡顿。
 configureWorkers({ stretch: stretchWorkerUrl });
 
 const SKIN_ZIP_URL = `${import.meta.env.BASE_URL}replayviewer/skin.osk`;
 const LAZER_URL = `${import.meta.env.BASE_URL}replayviewer/lazer-defaults`;
+const SKIN_CACHE_NAME = "astarcup-replayviewer-skin-v1";
+
+type SkinAssets = Awaited<ReturnType<typeof loadSkin>>;
+
+/** skin.osk 原始字节：进程内 Promise + Cache API 双缓存，避免每次预览都下载 4.5MB。 */
+let skinZipPromise: Promise<ArrayBuffer> | null = null;
+function loadSkinZip(): Promise<ArrayBuffer> {
+  if (!skinZipPromise) {
+    skinZipPromise = (async () => {
+      if (typeof caches !== "undefined") {
+        try {
+          const cache = await caches.open(SKIN_CACHE_NAME);
+          const hit = await cache.match(SKIN_ZIP_URL);
+          if (hit) return await hit.arrayBuffer();
+        } catch {
+          /* Cache API 不可用时退回网络 */
+        }
+      }
+      const res = await fetch(SKIN_ZIP_URL, { cache: "force-cache" });
+      if (!res.ok) throw new Error(`皮肤加载失败 (${res.status})`);
+      const buf = await res.arrayBuffer();
+      if (typeof caches !== "undefined") {
+        try {
+          const cache = await caches.open(SKIN_CACHE_NAME);
+          await cache.put(SKIN_ZIP_URL, new Response(buf.slice(0)));
+        } catch {
+          /* 缓存写入失败不影响使用 */
+        }
+      }
+      return buf;
+    })().catch((e) => {
+      skinZipPromise = null;
+      throw e;
+    });
+  }
+  return skinZipPromise;
+}
+
+/** 解码后的皮肤按 AudioContext 缓存（音频 buffer 与 ctx 绑定，不能跨 ctx 复用）。 */
+const skinByCtx = new WeakMap<AudioContext, Promise<SkinAssets>>();
+function getSkin(ctx: AudioContext): Promise<SkinAssets> {
+  let cached = skinByCtx.get(ctx);
+  if (!cached) {
+    cached = loadSkinZip().then((buf) => loadSkin(buf, ctx));
+    skinByCtx.set(ctx, cached);
+    void cached.catch(() => skinByCtx.delete(ctx));
+  }
+  return cached;
+}
 
 function fmtTime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -153,6 +197,8 @@ export interface AutoReplayDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   map: MapSelection | null;
+  /** 该选图的评论，显示在右侧评论栏 */
+  comments: MapComment[];
   /** 必须在用户点击（cover 按钮）时创建，满足浏览器音频自动播放策略。 */
   audioContext: AudioContext | null;
 }
@@ -161,17 +207,20 @@ export default function AutoReplayDialog({
   open,
   onOpenChange,
   map,
+  comments,
   audioContext,
 }: AutoReplayDialogProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<CoreSession | null>(null);
   const loadSeqRef = useRef(0);
+  const draggingRef = useRef(false);
+  const lastTapRef = useRef(0);
+  const hideTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const ctxRef = useRef<AudioContext | null>(null);
   const localCtxRef = useRef<AudioContext | null>(null);
 
-  const [displayMap, setDisplayMap] = useState<MapSelection | null>(map);
   /** undefined = 空闲；null = 不定进度；0..1 = 下载进度 */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
   /** 播放进度 0..1 */
@@ -179,9 +228,10 @@ export default function AutoReplayDialog({
   const [durationMs, setDurationMs] = useState(0);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   /** 自动应用图池条目的 modRawJson（含 DT 倍率等 lazer mod 参数） */
-  const [applyRawMods, setApplyRawMods] = useState(true);
+  const [applyRawMods] = useState(true);
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(document.fullscreenElement === stageRef.current);
@@ -229,7 +279,6 @@ export default function AutoReplayDialog({
         return;
       }
       if (!canvasRef.current) return;
-      setDisplayMap(target);
       setProgress(0);
       setError("");
       try {
@@ -304,11 +353,7 @@ export default function AutoReplayDialog({
         }
         if (seq !== loadSeqRef.current) return;
 
-        const skinZip = await fetch(SKIN_ZIP_URL).then((r) => {
-          if (!r.ok) throw new Error(`皮肤加载失败 (${r.status})`);
-          return r.arrayBuffer();
-        });
-        const skin = await loadSkin(skinZip, ctx);
+        const skin = await getSkin(ctx);
         const session = await createReplaySession({
           canvas: canvasRef.current,
           audioContext: ctx,
@@ -392,6 +437,37 @@ export default function AutoReplayDialog({
     }
   }, []);
 
+  // 控制条自动隐藏：播放中 2.5s 无操作淡出，暂停时常驻
+  const showControls = useCallback(() => {
+    setControlsVisible(true);
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (!playing || draggingRef.current) return;
+    hideTimerRef.current = window.setTimeout(() => {
+      if (!draggingRef.current) setControlsVisible(false);
+      hideTimerRef.current = null;
+    }, 2500);
+  }, [playing]);
+
+  useEffect(() => {
+    if (playing) showControls();
+    else {
+      setControlsVisible(true);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    }
+    return () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+  }, [playing, showControls]);
+
   // 空格播放 / 暂停，← → 快进倒退 5 秒（输入类控件内不拦截）
   useEffect(() => {
     if (!open) return;
@@ -425,16 +501,6 @@ export default function AutoReplayDialog({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, togglePlay]);
 
-  const restart = async () => {
-    const s = sessionRef.current;
-    if (!s) return;
-    s.player.seek(0);
-    await s.audioSync.playFrom(0);
-    s.player.seek(0);
-    s.player.play();
-    setPlaying(true);
-  };
-
   /** 点击播放进度条定位到对应时间。 */
   const seek = async (ratio: number) => {
     const s = sessionRef.current;
@@ -455,49 +521,63 @@ export default function AutoReplayDialog({
     }
   };
 
-  const label =
-    [displayMap?.artist, displayMap?.title].filter(Boolean).join(" - ") ||
-    displayMap?.version ||
-    "谱面";
+  const controlsClass = controlsVisible
+    ? "opacity-100 transition-opacity duration-200"
+    : "pointer-events-none opacity-0 transition-opacity duration-200";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl">
-        <DialogHeader>
-          <DialogTitle className="truncate">Auto 预览 · {label}</DialogTitle>
-          <DialogDescription className="truncate">
-            {displayMap?.version} · {displayMap?.modGroup || "NM"} · BID {displayMap?.beatmapId} ·
-            谱面来自 Sayobot
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* 点开即显示的进度条：下载阶段走真实进度，解析/皮肤阶段走不定进度 */}
-        {!error && progress !== undefined && (
-          <div className="h-2 w-full overflow-hidden rounded-full bg-(--pc-border)">
+      <DialogContent className="max-w-7xl overflow-hidden p-0">
+        <div className="grid max-h-[88vh] grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px] lg:overflow-hidden">
+          <div className="min-w-0 lg:overflow-y-auto">
             <div
-              className={`h-full rounded-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)] transition-[width] duration-200 ${
-                progress === null
-                  ? "w-1/3 animate-[pc-indeterminate_1.1s_ease-in-out_infinite]"
-                  : ""
-              }`}
-              style={progress !== null ? { width: `${Math.round(progress * 100)}%` } : undefined}
-            />
-          </div>
-        )}
-
-        <div
-          ref={stageRef}
-          className={`relative w-full overflow-hidden rounded-xl bg-black ${
+              ref={stageRef}
+              onMouseMove={showControls}
+              onPointerDown={showControls}
+              className={`relative w-full overflow-hidden bg-black ${
             isFullscreen ? "h-full" : "aspect-video"
           }`}
         >
-          <canvas ref={canvasRef} className="h-full w-full object-contain" />
+          <canvas
+            ref={canvasRef}
+            onPointerUp={(e) => {
+              showControls();
+              if (e.pointerType === "touch") {
+                // 移动端双击暂停/播放，单击只唤出控制条
+                const now = Date.now();
+                if (now - lastTapRef.current < 300) {
+                  lastTapRef.current = 0;
+                  void togglePlay();
+                } else {
+                  lastTapRef.current = now;
+                }
+              } else {
+                void togglePlay();
+              }
+            }}
+            className="h-full w-full cursor-pointer object-contain"
+          />
           {error && (
             <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-red-300">
               {error}
             </div>
           )}
-          {/* 播放进度条：点击可跳转 */}
+
+          {/* 加载进度：叠在画面顶部，下载/解析阶段显示 */}
+          {!error && progress !== undefined && (
+            <div className="absolute inset-x-0 top-0 z-20 h-1.5 bg-black/50">
+              <div
+                className={`h-full rounded-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)] transition-[width] duration-200 ${
+                  progress === null
+                    ? "w-1/3 animate-[pc-indeterminate_1.1s_ease-in-out_infinite]"
+                    : ""
+                }`}
+                style={progress !== null ? { width: `${Math.round(progress * 100)}%` } : undefined}
+              />
+            </div>
+          )}
+
+          {/* 播放进度条：在播放按钮上方，大命中区可点击/拖动定位 */}
           <div
             role="slider"
             aria-label="播放进度"
@@ -505,56 +585,67 @@ export default function AutoReplayDialog({
             aria-valuemax={100}
             aria-valuenow={Math.round(playProgress * 100)}
             tabIndex={0}
-            onClick={(e) => {
+            onPointerDown={(e) => {
+              draggingRef.current = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
               void seek((e.clientX - rect.left) / rect.width);
             }}
-            className="absolute inset-x-0 bottom-0 h-2 cursor-pointer bg-black/50 transition-[height] hover:h-3 focus-visible:h-3 focus-visible:outline-none"
+            onPointerMove={(e) => {
+              if (!draggingRef.current) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              void seek((e.clientX - rect.left) / rect.width);
+            }}
+            onPointerUp={(e) => {
+              draggingRef.current = false;
+              e.currentTarget.releasePointerCapture(e.pointerId);
+              showControls();
+            }}
+            onPointerCancel={() => {
+              draggingRef.current = false;
+              showControls();
+            }}
+            className={`absolute inset-x-3 bottom-12 z-20 flex h-4 cursor-pointer touch-none items-center focus-visible:outline-none ${controlsClass}`}
           >
-            <div
-              className="h-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)]"
-              style={{ width: `${Math.round(playProgress * 100)}%` }}
-            />
+            <div className="h-1.5 w-full rounded-full bg-black/50">
+              <div
+                className="h-full rounded-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)]"
+                style={{ width: `${Math.round(playProgress * 100)}%` }}
+              />
+            </div>
           </div>
           {durationMs > 0 && (
-            <div className="pointer-events-none absolute bottom-4 right-3 rounded bg-black/45 px-1.5 py-0.5 text-xs tabular-nums text-white drop-shadow">
+            <div className={`pointer-events-none absolute bottom-3 right-14 z-20 rounded bg-black/45 px-1.5 py-0.5 text-xs tabular-nums text-white drop-shadow ${controlsClass}`}>
               {fmtTime(playProgress * durationMs)} / {fmtTime(durationMs)}
             </div>
           )}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+          {/* 悬浮控制：播放左下、全屏右下，只留图标 */}
           <Button
-            size="sm"
+            size="icon"
             variant="teal"
             onClick={() => void togglePlay()}
             disabled={!sessionRef.current}
+            aria-label={playing ? "暂停" : "播放"}
+            title={playing ? "暂停" : "播放"}
+            className={`absolute bottom-3 left-3 z-20 h-8 w-8 rounded-full bg-pc-teal/90 hover:bg-pc-teal ${controlsClass}`}
           >
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            {playing ? "暂停" : "播放"}
           </Button>
           <Button
-            size="sm"
+            size="icon"
             variant="outline"
-            onClick={() => void restart()}
-            disabled={!sessionRef.current}
+            onClick={toggleFullscreen}
+            aria-label="全屏"
+            title="全屏"
+            className={`absolute bottom-3 right-3 z-20 h-8 w-8 rounded-full border-white/40 bg-black/45 text-white hover:bg-black/65 hover:text-white ${controlsClass}`}
           >
-            <RotateCcw className="h-4 w-4" />
-            重播
-          </Button>
-          <Button size="sm" variant="outline" onClick={toggleFullscreen} aria-label="全屏">
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            全屏
           </Button>
-          <Button
-            size="sm"
-            variant={applyRawMods ? "primary" : "outline"}
-            onClick={() => setApplyRawMods((v) => !v)}
-            title="把图池条目的 modRawJson 作为 lazer mod 参数应用"
-          >
-            <Settings2 className="h-4 w-4" />
-            MOD 原始参数
-          </Button>
+            </div>
+            <ReplayMapInfo map={map} />
+          </div>
+          <ReplayComments comments={comments} />
         </div>
       </DialogContent>
     </Dialog>

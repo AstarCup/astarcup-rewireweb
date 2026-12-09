@@ -465,7 +465,11 @@ export const MapCardView = memo(function MapCardView({
               return (
                 <MapContextMenu key={m.id} map={m} actions={actions} compact>
                   <Card
-                    className={cn("group relative overflow-hidden p-0", m.approved && "border-l-8")}
+                    // 渲染级虚拟化：视口外的卡片跳过布局/绘制，DOM 与交互结构保持不变
+                    className={cn(
+                      "group relative overflow-hidden p-0 [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
+                      m.approved && "border-l-8",
+                    )}
                     style={m.approved ? { borderLeftColor: "var(--pc-teal)" } : undefined}
                   >
                     {/* Cover strip */}
