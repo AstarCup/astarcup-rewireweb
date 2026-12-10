@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Circle, Clipboard, Download, Globe, MessageSquare } from "lucide-react";
 import UserAvatar from "@/components/UserAvatar";
 import ModChips from "./ModChips";
@@ -10,7 +11,7 @@ import { MapInfo, MapStatsGrid } from "./MapDetailParts";
 import { mapStatCells } from "./mapStatCells";
 
 /** 预览弹窗里视频下方的谱面信息，样式与后台卡片一致 */
-export function ReplayMapInfo({ map }: { map: MapSelection | null }) {
+export const ReplayMapInfo = memo(function ReplayMapInfo({ map }: { map: MapSelection | null }) {
   if (!map) return null;
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
 
@@ -104,10 +105,10 @@ export function ReplayMapInfo({ map }: { map: MapSelection | null }) {
       )}
     </div>
   );
-}
+});
 
 /** 预览弹窗右侧评论栏 */
-export function ReplayComments({ comments }: { comments: MapComment[] }) {
+export const ReplayComments = memo(function ReplayComments({ comments }: { comments: MapComment[] }) {
   return (
     <aside className="flex min-h-0 flex-col border-t border-(--pc-border) bg-(--pc-white) lg:border-l lg:border-t-0">
       <div className="flex items-center gap-2 border-b border-(--pc-border) px-4 py-3">
@@ -150,4 +151,4 @@ export function ReplayComments({ comments }: { comments: MapComment[] }) {
       </div>
     </aside>
   );
-}
+});

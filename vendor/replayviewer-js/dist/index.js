@@ -19532,7 +19532,7 @@ var Renderer = class _Renderer {
     }
     ctx.scale(total, total);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingQuality = total >= 2 ? "high" : total >= 1.5 ? "medium" : "low";
     this._qualityTotal = total;
     if (_background !== null) {
       const scale = Math.max(LOGICAL_W3 / _background.width, LOGICAL_H3 / _background.height);
@@ -20016,7 +20016,7 @@ async function createReplaySession(inputs) {
     timeMapper,
     background,
     modDiff,
-    void 0,
+    inputs.quality,
     inputs.pageZoom ?? 1,
     lazerModIcons,
     storyboardInputs

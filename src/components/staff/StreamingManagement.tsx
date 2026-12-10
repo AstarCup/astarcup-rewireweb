@@ -342,7 +342,7 @@ export default function StreamingManagement() {
                           disabled={roleBusy === `${room.id}-${r}`}
                           title={mine ? "点击取消加入" : `点击加入${ROLE_LABEL[r]}`}
                           className={cn(
-                            "flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold transition-all duration-150",
+                            "flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150",
                             mine
                               ? "border-pc-teal bg-pc-teal text-pc-cream"
                               : "border-(--pc-border) bg-(--pc-white) text-(--pc-slate) hover:-translate-y-0.5 hover:border-pc-teal hover:text-pc-teal",

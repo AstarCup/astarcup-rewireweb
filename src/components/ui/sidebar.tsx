@@ -171,7 +171,7 @@ function SidebarMobileSheet({
         tabIndex={open ? 0 : -1}
         onClick={() => onOpenChange(false)}
         className={cn(
-          "absolute inset-0 cursor-default bg-(--pc-ink)/45 backdrop-blur-[1px] transition-opacity duration-200",
+          "absolute inset-0 cursor-default bg-(--pc-ink)/60 transition-opacity duration-200",
           open ? "opacity-100" : "opacity-0",
         )}
       />
@@ -374,7 +374,7 @@ function MenuButtonBase({
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition-all duration-200 outline-none disabled:pointer-events-none disabled:opacity-50",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 outline-none disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       isActive: {

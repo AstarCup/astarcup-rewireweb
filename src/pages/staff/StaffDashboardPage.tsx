@@ -161,7 +161,7 @@ function StaffMenuButton() {
     <button
       type="button"
       onClick={() => setMobileOpen(true)}
-      className="grid h-11 w-11 place-items-center rounded-xl text-(--pc-ink) transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
+      className="grid h-11 w-11 place-items-center rounded-xl text-(--pc-ink) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
       aria-label="打开管理菜单"
       title="管理菜单"
     >
@@ -293,7 +293,7 @@ export default function StaffDashboardPage() {
                 to="/"
                 aria-label="返回首页"
                 title="返回首页"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-(--pc-slate) transition-all duration-200 hover:-translate-y-0.5 hover:text-pc-primary"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-(--pc-slate) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-pc-primary"
               >
                 <House className="h-5 w-5" />
               </Link>

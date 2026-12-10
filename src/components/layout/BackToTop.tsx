@@ -26,7 +26,7 @@ export default function BackToTop() {
       className={cn(
         "group fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border)",
         "bg-(--pc-white) text-(--pc-ink) shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
-        "transition-all duration-300 hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+        "transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pc-primary/40",
         visible
           ? "pointer-events-auto translate-y-0 opacity-100"

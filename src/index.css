@@ -11,3 +11,15 @@
 @import "./styles/emoji.css";
 
 @custom-variant dark (&:is(.dark *));
+
+/* 系统「减少动态效果」偏好：全局降级 CSS 动画 / 过渡（GSAP 转场已在组件内单独处理） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

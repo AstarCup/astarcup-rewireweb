@@ -37,7 +37,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-(--pc-ink)/40 backdrop-blur-[1px] data-[state=open]:animate-in",
+      "fixed inset-0 z-50 bg-(--pc-ink)/60 data-[state=open]:animate-in",
       className,
     )}
     {...props}
@@ -94,7 +94,7 @@ const DialogContent = React.forwardRef<
   if (isMobile) {
     return (
       <DrawerPrimitive.Portal>
-        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-(--pc-ink)/40 backdrop-blur-[1px]" />
+        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-(--pc-ink)/60" />
         <DrawerPrimitive.Content
           ref={ref}
           className={cn(

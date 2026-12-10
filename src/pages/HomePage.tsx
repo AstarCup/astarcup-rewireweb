@@ -102,8 +102,8 @@ const community = [
 ];
 
 const cardBase =
-  "flex items-center gap-2.5 rounded-[22px] border-2 border-(--pc-border) bg-(--pc-white)/95 px-4 py-2.5 " +
-  "shadow-[3px_3px_0px_rgba(0,0,0,0.1)] backdrop-blur-sm transition-transform duration-200 hover:-translate-y-0.5";
+  "flex items-center gap-2.5 rounded-[22px] border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-2.5 " +
+  "shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-transform duration-200 hover:-translate-y-0.5";
 
 const DECOR_COLORS = ["var(--pc-primary)", "var(--pc-teal)", "var(--pc-blue)", "var(--pc-yellow)"];
 
@@ -523,7 +523,7 @@ export default function HomePage() {
                     aria-hidden
                     className="absolute -top-[1000px] right-[24px] h-[1000px] w-[4px] rounded-full bg-(--pc-ink) opacity-25"
                   />
-                  <div className="relative flex items-center gap-2 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/95 px-3 py-2 shadow-[3px_3px_0px_rgba(0,0,0,0.1)] backdrop-blur-sm">
+                  <div className="relative flex items-center gap-2 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/98 px-3 py-2 shadow-[3px_3px_0px_rgba(0,0,0,0.1)]">
                     <UserAvatar
                       username={champion.playerName}
                       avatarUrl={champion.avatarUrl}
@@ -658,7 +658,7 @@ export default function HomePage() {
               e.stopPropagation();
             }}
             onClick={() => setStickerPickerOpen(true)}
-            className="absolute bottom-20 left-6 z-40 flex items-center gap-2 rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-3.5 py-2 text-xs font-bold text-(--pc-slate) shadow-[3px_3px_0px_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-pc-primary hover:text-pc-primary"
+            className="absolute bottom-20 left-6 z-40 flex items-center gap-2 rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-3.5 py-2 text-xs font-bold text-(--pc-slate) shadow-[3px_3px_0px_rgba(0,0,0,0.12)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:border-pc-primary hover:text-pc-primary"
           >
             <SmilePlus className="h-4 w-4" />
             贴表情

@@ -57,7 +57,7 @@ export default function ContactPage() {
                         ? chips.map((chip) => (
                             <span
                               key={chip}
-                              className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
+                              className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
                             >
                               {chip}
                             </span>

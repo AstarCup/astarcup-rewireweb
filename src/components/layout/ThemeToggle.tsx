@@ -35,7 +35,7 @@ export default function ThemeToggle({ borderless = false }: { borderless?: boole
       onClick={() => setTheme(dark ? "light" : "dark")}
       aria-label="切换深色模式"
       className={cn(
-        "grid place-items-center rounded-xl text-(--pc-slate) transition-all duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)",
+        "grid place-items-center rounded-xl text-(--pc-slate) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)",
         borderless
           ? "h-11 w-11"
           : "h-10 w-10 border-2 border-(--pc-border) bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]",

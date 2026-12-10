@@ -216,7 +216,7 @@ function MobileNavTrigger() {
   return (
     <button
       onClick={() => setMobileOpen(true)}
-      className="bg-pc-primary text-pc-cream grid h-11 w-11 shrink-0 place-items-center rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,0.12)] rotate-[-2deg] transition-all duration-200 hover:-translate-y-0.5 xl:hidden"
+      className="bg-pc-primary text-pc-cream grid h-11 w-11 shrink-0 place-items-center rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,0.12)] rotate-[-2deg] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 xl:hidden"
       aria-label="打开菜单"
     >
       <Menu className="h-5 w-5" />
@@ -242,8 +242,8 @@ export default function Navbar() {
       <MobileNav />
       <nav
         className={cn(
-          "border-pc-border bg-pc-paper/95 paper-texture sticky top-0 z-40 border-b-2 px-3 backdrop-blur-sm sm:px-4 md:px-6 lg:px-8",
-          isHome && "xl:border-transparent xl:bg-transparent xl:backdrop-blur-none xl:paper-none",
+          "border-pc-border bg-pc-paper/98 paper-texture sticky top-0 z-40 border-b-2 px-3 sm:px-4 md:px-6 lg:px-8",
+          isHome && "xl:border-transparent xl:bg-transparent  xl:paper-none",
         )}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 sm:gap-4 xl:gap-6">
@@ -268,7 +268,7 @@ export default function Navbar() {
                 end={l.to === "/"}
                 className={({ isActive }) =>
                   cn(
-                    "text-pc-slate rounded-xl px-2 py-2 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink) 2xl:px-3",
+                    "text-pc-slate rounded-xl px-2 py-2 text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink) 2xl:px-3",
                     isActive &&
                       "bg-(--pc-white) text-(--pc-ink) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]",
                   )
@@ -286,7 +286,7 @@ export default function Navbar() {
                 {permissions?.isadmin && (
                   <Link
                     to="/staff-dashboard"
-                    className="bg-pc-teal text-pc-cream hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-0.5 sm:inline-flex xl:px-4"
+                    className="bg-pc-teal text-pc-cream hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 sm:inline-flex xl:px-4"
                     aria-label="管理后台"
                   >
                     <ShieldCheck className="h-5 w-5" />
@@ -297,7 +297,7 @@ export default function Navbar() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
-                      className="bg-(--pc-white) flex h-10 items-center gap-2 rounded-xl px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
+                      className="bg-(--pc-white) flex h-10 items-center gap-2 rounded-xl px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
                       aria-label="用户菜单"
                     >
                       <UserAvatar
@@ -326,7 +326,7 @@ export default function Navbar() {
             ) : (
               <Link
                 to="/register"
-                className="bg-pc-primary text-pc-cream rounded-xl px-4 py-2.5 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)] sm:px-6"
+                className="bg-pc-primary text-pc-cream rounded-xl px-4 py-2.5 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)] sm:px-6"
               >
                 登录<span className="hidden sm:inline"> / 报名</span>
               </Link>

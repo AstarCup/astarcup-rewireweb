@@ -131,7 +131,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
   /** 该图的 mod 主色：徽章底色 + 数据格 10% 底色都用它 */
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
   return (
-    <div className="group overflow-hidden rounded-2xl bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]">
+    <div className="group overflow-hidden rounded-2xl bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]">
       <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
         {map.coverUrl ? (
           <img
@@ -613,7 +613,7 @@ export default function MappoolPage() {
         <button
           onClick={toggleUnicode}
           className={cn(
-            "inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition-all duration-200",
+            "inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200",
             compact ? "h-9" : "h-10 px-4 text-sm",
             useUnicode
               ? "border-pc-yellow bg-pc-yellow text-(--pc-on-light)"

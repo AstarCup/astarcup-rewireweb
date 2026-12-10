@@ -226,14 +226,14 @@ function PlayerCard({
                 <>
                   <span
                     title="世界排名"
-                    className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
+                    className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
                   >
                     <Globe className="h-3 w-3" />
                     {player.globalRank != null ? fmtRank(player.globalRank) : "#-"}
                   </span>
                   <span
                     title="地区排名"
-                    className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
+                    className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
                   >
                     <MapPin className="h-3 w-3" />
                     {player.countryRank != null ? fmtRank(player.countryRank) : "#-"}
@@ -304,7 +304,7 @@ function PlayerCard({
                 e.stopPropagation();
                 onAddSticker(player);
               }}
-              className="absolute right-2 top-11 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-white)/90 text-(--pc-slate) shadow-[1px_1px_0_rgba(0,0,0,0.08)] backdrop-blur-sm group-hover:grid hover:border-pc-primary hover:text-pc-primary max-md:grid max-md:h-9 max-md:w-9"
+              className="absolute right-2 top-11 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-ink)/70 text-pc-cream shadow-[1px_1px_0_rgba(0,0,0,0.08)] group-hover:grid hover:border-pc-teal hover:text-white max-md:grid max-md:h-9 max-md:w-9"
             >
               <SmilePlus className="h-4 w-4" />
             </button>
@@ -618,7 +618,7 @@ export default function RegistrationsPage() {
                     <button
                       type="button"
                       onClick={() => void copyText(selected.osuId, " osuID")}
-                      className="group rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-pc-teal"
+                      className="group rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3 text-left transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:border-pc-teal"
                       title="点击复制 osuID"
                     >
                       <span className="flex items-center justify-between text-xs text-(--pc-faint)">

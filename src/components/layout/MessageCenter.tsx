@@ -44,7 +44,7 @@ export default function MessageCenter() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="relative grid h-10 w-10 place-items-center rounded-xl bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 focus:outline-none"
+          className="relative grid h-10 w-10 place-items-center rounded-xl bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 focus:outline-none"
           aria-label="消息通知"
         >
           <Bell className="h-5 w-5 text-(--pc-ink)" />

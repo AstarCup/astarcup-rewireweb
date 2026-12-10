@@ -20,7 +20,7 @@ function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdr
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-(--pc-ink)/40 backdrop-blur-[1px]",
+        "fixed inset-0 z-50 bg-(--pc-ink)/60",
         "transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
         className,
       )}
@@ -47,7 +47,7 @@ function AlertDialogContent({
           "max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2",
           "gap-4 rounded-2xl border-2 border-(--pc-border) bg-(--pc-paper) p-4 sm:p-6 text-left",
           "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] outline-none",
-          "transition-all duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
+          "transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
           "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
           "data-[size=sm]:max-w-sm",
           className,

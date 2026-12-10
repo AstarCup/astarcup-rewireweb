@@ -66,6 +66,8 @@ import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views"
 import { EmptyHint } from "@/components/staff/EmptyHint";
 // replayviewer-js / jszip 体积较大，只有点封面预览时才加载，避免拖慢选图页首屏
 const AutoReplayDialog = lazy(() => import("./mappool/AutoReplayDialog"));
+/** 空评论数组保持稳定引用，避免 memo 的 ReplayComments 每次预览重渲染都失效 */
+const EMPTY_COMMENTS: MapComment[] = [];
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
@@ -1047,7 +1049,7 @@ export default function MapSelectionManagement() {
               // 不关闭 AudioContext：下次预览复用，命中皮肤解码缓存
             }}
             map={previewTarget}
-            comments={commentsByMap[String(previewTarget.id)] ?? []}
+            comments={commentsByMap[String(previewTarget.id)] ?? EMPTY_COMMENTS}
             audioContext={previewCtxRef.current}
           />
         )}

@@ -15,7 +15,7 @@ const SelectTrigger = React.forwardRef<
     ref={ref}
     className={cn(
       "flex min-h-10 h-auto w-full min-w-0 items-center justify-between rounded-xl bg-(--pc-white) px-3 py-2 text-sm text-foreground " +
-        "border-2 border-(--pc-border) transition-all duration-200 " +
+        "border-2 border-(--pc-border) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 " +
         "focus:border-pc-primary focus:outline-none focus:shadow-[0_0_0_3px_rgba(232,93,117,0.15)] " +
         "disabled:cursor-not-allowed disabled:opacity-50 " +
         // 选中值最多两行：长曲名换行显示而不是单行 nowrap 把弹窗撑宽

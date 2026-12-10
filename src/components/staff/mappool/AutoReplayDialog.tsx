@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Maximize2, Minimize2, Pause, Play } from "lucide-react";
+import { Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import {
   Mod,
   applyStacking,
@@ -23,6 +23,8 @@ import {
 } from "replayviewer-js";
 import stretchWorkerUrl from "replayviewer-js/stretch-worker.js?url";
 import { Button } from "@/components/ui/button";
+import { useStoredState } from "@/hooks/useStoredState";
+import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { MapComment, MapSelection, RawMod } from "@/lib/types";
 import { ReplayComments, ReplayMapInfo } from "./ReplayInfoPanel";
@@ -35,6 +37,22 @@ const LAZER_URL = `${import.meta.env.BASE_URL}replayviewer/lazer-defaults`;
 const SKIN_CACHE_NAME = "astarcup-replayviewer-skin-v2";
 const MODE_SKINS = ["std", "taiko", "catch", "mania"] as const;
 const LOAD_RING_LENGTH = 2 * Math.PI * 15;
+
+/** 渲染画质档位：auto 沿用 dpr 自动决策，其余显式指定画布像素倍率（越低越省 GPU） */
+const QUALITY_LEVELS = ["auto", "smooth", "normal", "sharp"] as const;
+type QualityLevel = (typeof QUALITY_LEVELS)[number];
+const QUALITY_VALUES: Record<QualityLevel, number | undefined> = {
+  auto: undefined,
+  smooth: 1,
+  normal: 1.5,
+  sharp: 2,
+};
+const QUALITY_LABELS: Record<QualityLevel, string> = {
+  auto: "自动",
+  smooth: "流畅",
+  normal: "标准",
+  sharp: "清晰",
+};
 
 type SkinAssets = Awaited<ReturnType<typeof loadSkin>>;
 
@@ -97,6 +115,22 @@ function getSkin(ctx: AudioContext, mode: number): Promise<SkinAssets> {
     void cached.catch(() => byMode!.delete(mode));
   }
   return cached;
+}
+
+/** 音量同时作用于歌曲与音效（0..100 → 0..1） */
+function applySessionVolume(s: CoreSession, volume: number) {
+  const v = Math.max(0, Math.min(1, volume / 100));
+  s.audioSync.setSongVolume(v);
+  s.audioSync.setEffectsVolume(v);
+}
+
+/** 暂停时手动绘制一帧（renderer 的 _tick 时间算法，公开 API 等价实现） */
+function drawCurrentFrame(s: CoreSession) {
+  const mapTime =
+    s.timeMapper.toMapTime(s.player.currentTimeMs) +
+    s.renderer.options.audioOffsetMs * s.timeMapper.speed -
+    s.renderer.oldOffsetMs;
+  s.renderer.renderFrameAt(mapTime);
 }
 
 function fmtTime(ms: number): string {
@@ -211,6 +245,71 @@ async function fetchOsz(
   return readWithProgress(proxy, onProgress);
 }
 
+// 最近打开的谱面字节 / 选中的 .osu 内容缓存：同一张图再次打开免去重复下载与解压。
+const OSZ_CACHE_LIMIT = 8;
+const oszCache = new Map<number, Promise<ArrayBuffer>>();
+function getOsz(sid: number, onProgress: (ratio: number | null) => void): Promise<ArrayBuffer> {
+  let cached = oszCache.get(sid);
+  if (!cached) {
+    cached = fetchOsz(sid, onProgress).catch((e) => {
+      oszCache.delete(sid);
+      throw e;
+    });
+    if (oszCache.size >= OSZ_CACHE_LIMIT) oszCache.delete(oszCache.keys().next().value!);
+    oszCache.set(sid, cached);
+  }
+  return cached;
+}
+
+type BeatmapFile = { text: string; bytes: Uint8Array };
+const BEATMAP_CACHE_LIMIT = 32;
+const beatmapFileCache = new Map<number, Promise<BeatmapFile>>();
+
+async function parseBeatmapFile(osz: ArrayBuffer, target: MapSelection): Promise<BeatmapFile> {
+  const zip = await JSZip.loadAsync(osz);
+  const osuEntries = Object.values(zip.files).filter(
+    (f) => !f.dir && f.name.toLowerCase().endsWith(".osu"),
+  );
+  if (osuEntries.length === 0) throw new Error("图包内没有找到 .osu 文件");
+
+  // 优先按 BeatmapID 精确匹配，退而求其次按难度名匹配，最后用第一张。
+  const decoder = new TextDecoder("utf-8");
+  const parsedEntries = await Promise.all(
+    osuEntries.map(async (entry) => {
+      const bytes = new Uint8Array(await entry.async("uint8array"));
+      return { bytes, text: decoder.decode(bytes) };
+    }),
+  );
+  const byBid = parsedEntries.find(
+    ({ text }) =>
+      Number(/^BeatmapID\s*:\s*(\d+)/im.exec(text)?.[1] ?? 0) === target.beatmapId,
+  );
+  const byVersion = parsedEntries.find(
+    ({ text }) =>
+      /^Version\s*:\s*(.+)$/im.exec(text)?.[1]?.trim().toLowerCase() ===
+      (target.version || "").toLowerCase(),
+  );
+  const picked = byBid ?? byVersion ?? parsedEntries[0];
+  return { text: picked.text, bytes: picked.bytes };
+}
+
+function getBeatmapFile(osz: ArrayBuffer, target: MapSelection): Promise<BeatmapFile> {
+  const id = target.beatmapId;
+  if (!id || id <= 0) return parseBeatmapFile(osz, target);
+  let cached = beatmapFileCache.get(id);
+  if (!cached) {
+    cached = parseBeatmapFile(osz, target).catch((e) => {
+      beatmapFileCache.delete(id);
+      throw e;
+    });
+    if (beatmapFileCache.size >= BEATMAP_CACHE_LIMIT) {
+      beatmapFileCache.delete(beatmapFileCache.keys().next().value!);
+    }
+    beatmapFileCache.set(id, cached);
+  }
+  return cached;
+}
+
 export interface AutoReplayDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -236,8 +335,24 @@ export default function AutoReplayDialog({
   const lastTapRef = useRef(0);
   const hideTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
+  const lastProgressUpdateRef = useRef(0);
+  const lastDownloadUpdateRef = useRef(0);
+  /** 帧耗时采样：auto 档持续低帧率时自动降到流畅档（只降一次） */
+  const frameStatsRef = useRef({ last: 0, slow: 0, samples: 0 });
+  const autoDowngradedRef = useRef(false);
+  const seekRafRef = useRef(0);
+  const pendingSeekRef = useRef<number | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const localCtxRef = useRef<AudioContext | null>(null);
+  const currentMapRef = useRef<MapSelection | null>(null);
+  const [quality, setQuality] = useStoredState<QualityLevel>("replayviewer_quality", "auto");
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+  /** 音量百分比，默认 80%；0 即静音 */
+  const [volume, setVolume] = useStoredState<number>("replayviewer_volume", 80);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const lastVolumeRef = useRef(80);
 
   /** undefined = 空闲；null = 不定进度；0..1 = 下载进度 */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
@@ -274,10 +389,18 @@ export default function AutoReplayDialog({
     }
   }, [open, audioContext]);
 
+  // 音量滑杆实时生效（不重建播放器）
+  useEffect(() => {
+    const s = sessionRef.current;
+    if (s) applySessionVolume(s, volume);
+  }, [volume]);
+
   const stopSession = useCallback(() => {
     // 同时让进行中的异步加载失效，避免弹窗关闭后又创建出 session。
     loadSeqRef.current += 1;
     cancelAnimationFrame(rafRef.current);
+    cancelAnimationFrame(seekRafRef.current);
+    pendingSeekRef.current = null;
     sessionRef.current?.destroy();
     sessionRef.current = null;
     setPlaying(false);
@@ -291,6 +414,8 @@ export default function AutoReplayDialog({
   const load = useCallback(
     async (target: MapSelection) => {
       stopSession();
+      currentMapRef.current = target;
+      frameStatsRef.current = { last: 0, slow: 0, samples: 0 };
       const seq = loadSeqRef.current;
       const ctx = ctxRef.current;
       if (!ctx) {
@@ -306,42 +431,30 @@ export default function AutoReplayDialog({
       try {
         void ctx.resume();
         const sid = target.beatmapsetId ?? target.beatmapId;
-        const osz = await fetchOsz(sid, (ratio) => {
-          if (seq === loadSeqRef.current) setProgress(ratio);
+        const osz = await getOsz(sid, (ratio) => {
+          if (seq !== loadSeqRef.current) return;
+          // 下载 chunk 很多，进度显示限流到 ~12fps，避免高频重渲染
+          const now = performance.now();
+          if (ratio === null || now - lastDownloadUpdateRef.current >= 80) {
+            lastDownloadUpdateRef.current = now;
+            setProgress(ratio);
+          }
         });
         if (seq !== loadSeqRef.current) return;
 
         setProgress(null);
         setLoadingLabel("解析图包");
-        const zip = await JSZip.loadAsync(osz);
-        const osuEntries = Object.values(zip.files).filter(
-          (f) => !f.dir && f.name.toLowerCase().endsWith(".osu"),
-        );
-        if (osuEntries.length === 0) throw new Error("图包内没有找到 .osu 文件");
-
-        // 优先按 BeatmapID 精确匹配，退而求其次按难度名匹配，最后用第一张。
-        const parsedEntries = await Promise.all(
-          osuEntries.map(async (entry) => ({
-            entry,
-            text: new TextDecoder("utf-8").decode(await entry.async("uint8array")),
-          })),
-        );
-        const byBid = parsedEntries.find(
-          ({ text }) =>
-            Number(/^BeatmapID\s*:\s*(\d+)/im.exec(text)?.[1] ?? 0) === target.beatmapId,
-        );
-        const byVersion = parsedEntries.find(
-          ({ text }) =>
-            /^Version\s*:\s*(.+)$/im.exec(text)?.[1]?.trim().toLowerCase() ===
-            (target.version || "").toLowerCase(),
-        );
-        const picked = byBid ?? byVersion ?? parsedEntries[0];
-        const chosenText = picked.text;
-        // 取图包里的原始字节算 hash，确保 createReplaySession 能匹配到同一张 .osu。
-        const osuBytes = await picked.entry.async("uint8array");
+        const { text: chosenText, bytes: osuBytes } = await getBeatmapFile(osz, target);
+        if (seq !== loadSeqRef.current) return;
 
         const beatmap = parseBeatmap(chosenText);
         const hash = md5(osuBytes);
+        // 解析出 mode 后立刻发起皮肤加载，与 Auto 回放生成（同步 CPU 工作）重叠
+        let skinReady = false;
+        const skinPromise = getSkin(ctx, beatmap.mode);
+        void skinPromise.then(() => {
+          skinReady = true;
+        });
         const mods = modBitmask(target.modGroup);
 
         // 先造一个只带 mods 的空 replay，用它算出 mod 调整后的难度参数。
@@ -350,7 +463,7 @@ export default function AutoReplayDialog({
         // std auto 生成器要求先做 stacking；mania / catch 与 session 一致跳过。
         if (beatmap.mode === 0 || beatmap.mode === 1) applyStacking(beatmap, modDiff);
 
-        setLoadingLabel("生成 Auto 回放");
+        setLoadingLabel("生成 Auto 回放 / 加载皮肤");
         let frames;
         if (beatmap.mode === 0) frames = generateStdAutoReplay(beatmap, modDiff);
         else if (beatmap.mode === 1) frames = generateTaikoAutoReplay(beatmap, modDiff);
@@ -375,8 +488,9 @@ export default function AutoReplayDialog({
         };
         if (seq !== loadSeqRef.current) return;
 
-        setLoadingLabel(`加载皮肤（${MODE_SKINS[beatmap.mode] ?? "std"}）`);
-        const skin = await getSkin(ctx, beatmap.mode);
+        if (!skinReady) setLoadingLabel(`加载皮肤（${MODE_SKINS[beatmap.mode] ?? "std"}）`);
+        const skin = await skinPromise;
+        if (seq !== loadSeqRef.current) return;
         setLoadingLabel("初始化播放器");
         const session = await createReplaySession({
           canvas: canvasRef.current,
@@ -387,6 +501,8 @@ export default function AutoReplayDialog({
           fetchOsuOverride: async () => osuBytes,
           skin: buildSkin(skin, undefined, { mode: replay.mode }),
           lazerDefaultsUrl: LAZER_URL,
+          // 低画质档位降低画布像素数，弱设备上直接提升帧率
+          quality: QUALITY_VALUES[qualityRef.current],
           // raw json 里的 speed_change 已由 lazer 分支处理，避免再叠一次倍率。
           userRate:
             Array.isArray(rawMods) && rawMods.length > 0
@@ -398,6 +514,7 @@ export default function AutoReplayDialog({
           return;
         }
         sessionRef.current = session;
+        applySessionVolume(session, volumeRef.current);
         setDurationMs(session.player.durationMs);
 
         session.renderer.start();
@@ -414,8 +531,44 @@ export default function AutoReplayDialog({
         const tick = () => {
           const s = sessionRef.current;
           if (!s) return;
+          const now = performance.now();
+
+          // auto 档采样帧间隔：90 帧里过半超过 22ms（<45fps）就自动降一档
+          const stats = frameStatsRef.current;
+          if (stats.last > 0) {
+            const delta = now - stats.last;
+            // 忽略切后台 / 断点造成的超大间隔
+            if (delta < 200) {
+              stats.samples += 1;
+              if (delta > 22) stats.slow += 1;
+            }
+            if (stats.samples >= 90) {
+              if (
+                !autoDowngradedRef.current &&
+                qualityRef.current === "auto" &&
+                stats.slow / stats.samples > 0.5
+              ) {
+                autoDowngradedRef.current = true;
+                qualityRef.current = "smooth";
+                setQuality("smooth");
+                toast({ title: "帧率偏低，已自动切换到流畅画质" });
+                // load() 会 stopSession 并取消当前 rAF，这里不再排下一帧
+                if (currentMapRef.current) void load(currentMapRef.current);
+                return;
+              }
+              stats.samples = 0;
+              stats.slow = 0;
+            }
+          }
+          stats.last = now;
+
           if (s.player.durationMs > 0) {
-            setPlayProgress(Math.min(1, s.player.currentTimeMs / s.player.durationMs));
+            const ratio = Math.min(1, s.player.currentTimeMs / s.player.durationMs);
+            // 播放进度每帧都在变，但 React 状态只需 ~10fps；避免每帧重渲染整个弹窗。
+            if (now - lastProgressUpdateRef.current >= 100) {
+              lastProgressUpdateRef.current = now;
+              setPlayProgress(ratio);
+            }
           }
           rafRef.current = requestAnimationFrame(tick);
         };
@@ -427,7 +580,7 @@ export default function AutoReplayDialog({
         setLoadingLabel("");
       }
     },
-    [stopSession, applyRawMods],
+    [stopSession, applyRawMods, setQuality],
   );
 
   useEffect(() => {
@@ -455,10 +608,14 @@ export default function AutoReplayDialog({
     if (s.player.isPlaying) {
       s.audioSync.pause();
       s.player.pause();
+      // 暂停时停掉 rAF 渲染循环，只画一帧，避免空转占 GPU
+      s.renderer.stop();
+      drawCurrentFrame(s);
       setPlaying(false);
     } else {
       await s.audioSync.playFrom(s.player.currentTimeMs);
       s.player.play();
+      s.renderer.start();
       setPlaying(true);
     }
   }, []);
@@ -522,6 +679,7 @@ export default function AutoReplayDialog({
       void s.audioSync.seekTo(ms).catch(() => {});
       s.player.seek(ms);
       setPlayProgress(ms / s.player.durationMs);
+      if (!s.player.isPlaying) drawCurrentFrame(s);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -535,6 +693,36 @@ export default function AutoReplayDialog({
     await s.audioSync.seekTo(ms);
     s.player.seek(ms);
     setPlayProgress(ms / s.player.durationMs);
+    if (!s.player.isPlaying) drawCurrentFrame(s);
+  };
+
+  /** 拖动进度条时把高频 pointermove 合并到每帧一次 seek，避免连续解码卡顿。 */
+  const queueSeek = (ratio: number) => {
+    pendingSeekRef.current = ratio;
+    if (seekRafRef.current) return;
+    seekRafRef.current = requestAnimationFrame(() => {
+      seekRafRef.current = 0;
+      const next = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      if (next != null) void seek(next);
+    });
+  };
+
+  const toggleMute = () => {
+    if (volume > 0) {
+      lastVolumeRef.current = volume;
+      setVolume(0);
+    } else {
+      setVolume(lastVolumeRef.current > 0 ? lastVolumeRef.current : 80);
+    }
+  };
+
+  /** 切换画质并立即重载（谱面已缓存，重载主要成本是音频解码） */
+  const cycleQuality = () => {
+    const next = QUALITY_LEVELS[(QUALITY_LEVELS.indexOf(quality) + 1) % QUALITY_LEVELS.length];
+    setQuality(next);
+    qualityRef.current = next;
+    if (currentMapRef.current) void load(currentMapRef.current);
   };
 
   const toggleFullscreen = () => {
@@ -647,12 +835,12 @@ export default function AutoReplayDialog({
               draggingRef.current = true;
               e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
-              void seek((e.clientX - rect.left) / rect.width);
+              queueSeek((e.clientX - rect.left) / rect.width);
             }}
             onPointerMove={(e) => {
               if (!draggingRef.current) return;
               const rect = e.currentTarget.getBoundingClientRect();
-              void seek((e.clientX - rect.left) / rect.width);
+              queueSeek((e.clientX - rect.left) / rect.width);
             }}
             onPointerUp={(e) => {
               draggingRef.current = false;
@@ -673,12 +861,12 @@ export default function AutoReplayDialog({
             </div>
           </div>
           {durationMs > 0 && (
-            <div className={`pointer-events-none absolute bottom-3 right-14 z-20 rounded bg-black/45 px-1.5 py-0.5 text-xs tabular-nums text-white drop-shadow ${controlsClass}`}>
+            <div className={`pointer-events-none absolute bottom-[4.5rem] right-3 z-20 rounded bg-black/45 px-1.5 py-0.5 text-xs tabular-nums text-white drop-shadow ${controlsClass}`}>
               {fmtTime(playProgress * durationMs)} / {fmtTime(durationMs)}
             </div>
           )}
 
-          {/* 悬浮控制：播放左下、全屏右下，只留图标 */}
+          {/* 悬浮控制：播放 / 音量在左，画质 / 全屏在右；时间在进度条上方 */}
           <Button
             size="icon"
             variant="teal"
@@ -689,6 +877,37 @@ export default function AutoReplayDialog({
             className={`absolute bottom-3 left-3 z-20 h-8 w-8 rounded-full bg-pc-teal/90 hover:bg-pc-teal ${controlsClass}`}
           >
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </Button>
+          {/* 音量：默认 80%，点击图标静音/恢复 */}
+          <div className={`absolute bottom-3 left-14 z-20 flex h-8 items-center gap-1.5 rounded-full bg-black/45 px-2 ${controlsClass}`}>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={volume === 0 ? "取消静音" : "静音"}
+              title={volume === 0 ? "取消静音" : "静音"}
+              className="text-white/90 transition hover:text-white"
+            >
+              {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={volume}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              aria-label="音量"
+              className="h-1 w-16 cursor-pointer accent-pc-teal"
+            />
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={cycleQuality}
+            aria-label={`画质：${QUALITY_LABELS[quality]}`}
+            title={`画质：${QUALITY_LABELS[quality]}（点击切换）`}
+            className={`absolute bottom-3 right-14 z-20 h-8 min-w-12 rounded-full border-white/40 bg-black/45 px-2 text-[11px] font-bold text-white hover:bg-black/65 hover:text-white ${controlsClass}`}
+          >
+            {QUALITY_LABELS[quality]}
           </Button>
           <Button
             size="icon"

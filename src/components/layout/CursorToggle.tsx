@@ -15,7 +15,7 @@ export default function CursorToggle({ enabled, onToggle }: CursorToggleProps) {
       aria-pressed={enabled}
       title={enabled ? "关闭自定义光标" : "开启自定义光标"}
       className={cn(
-        "cursor-toggle fixed bottom-6 left-6 z-40 flex items-center gap-2 rounded-full border-2 px-3.5 py-2 text-xs font-bold transition-all duration-200",
+        "cursor-toggle fixed bottom-6 left-6 z-40 flex items-center gap-2 rounded-full border-2 px-3.5 py-2 text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200",
         "shadow-[3px_3px_0px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 active:translate-y-0",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pc-primary/40",
         enabled

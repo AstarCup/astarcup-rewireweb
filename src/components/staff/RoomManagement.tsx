@@ -555,7 +555,7 @@ export default function RoomManagement() {
                 {batchBusy && (
                   <div className="h-2 overflow-hidden rounded-full bg-(--pc-paper)">
                     <div
-                      className="h-full rounded-full bg-pc-teal transition-all duration-200"
+                      className="h-full rounded-full bg-pc-teal transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200"
                       style={{ width: `${batchTotal ? (batchProgress / batchTotal) * 100 : 0}%` }}
                     />
                   </div>

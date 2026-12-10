@@ -592,7 +592,7 @@ export default function SettingsManagement() {
       </div>
 
       {/* 底部保存栏 */}
-      <div className="sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/95 px-4 py-3 shadow-[4px_4px_0px_rgba(0,0,0,0.08)] backdrop-blur-sm">
+      <div className="sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-3 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
         <div className="flex items-center gap-2 text-xs text-(--pc-faint)">
           <span
             className={cn("h-2 w-2 rounded-full", dirty ? "bg-pc-yellow" : "bg-pc-teal")}

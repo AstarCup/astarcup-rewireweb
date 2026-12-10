@@ -49,7 +49,7 @@ function NavigationMenuItem({
 }
 
 const navigationMenuTriggerStyle = cva(
-  "group/navigation-menu-trigger inline-flex h-10 w-max items-center justify-center gap-1.5 rounded-xl border-2 px-4 text-sm font-bold outline-none transition-all duration-200 disabled:pointer-events-none disabled:opacity-50",
+  "group/navigation-menu-trigger inline-flex h-10 w-max items-center justify-center gap-1.5 rounded-xl border-2 px-4 text-sm font-bold outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50",
 );
 
 function NavigationMenuTrigger({
@@ -107,7 +107,7 @@ function NavigationMenuPositioner({
           className={cn(
             "relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin)",
             "rounded-2xl border-2 border-(--pc-border) bg-(--pc-paper)",
-            "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] transition-all duration-200",
+            "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200",
             "data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
             "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
           )}

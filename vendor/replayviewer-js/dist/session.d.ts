@@ -59,6 +59,11 @@ export interface ReplaySessionInputs {
      */
     pageZoom?: number;
     /**
+     * Explicit backing-store quality (canvas pixels per logical pixel). Overrides the
+     * devicePixelRatio-based 'auto' decision; lower values trade sharpness for FPS.
+     */
+    quality?: number;
+    /**
      * Load the beatmap's storyboard from an `.osz` `beatmapSet` (parse + decode its images) and
      * draw it. Default false for a fresh archive; pre-loaded `BeatmapAssets` that carry a
      * storyboard draw it unless this is explicitly false. `RenderOptions.showStoryboard` toggles it live.
