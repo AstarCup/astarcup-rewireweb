@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   BarChart3,
   CheckSquare,
@@ -117,7 +126,10 @@ export default function MapSelectionManagement() {
     return () => window.clearTimeout(timer);
   }, [search]);
   const [view, setView] = useState<"card" | "table">("card");
-  const [visible, setVisible] = useState(60);
+  // 表格每行 ~13 列，比卡片重，默认少显示一页
+  const pageSize = view === "table" ? 30 : 60;
+  const [visible, setVisible] = useState(() => (view === "table" ? 30 : 60));
+  useEffect(() => setVisible(view === "table" ? 30 : 60), [view]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState("");
   const [batchOpen, setBatchOpen] = useState(false);
@@ -317,8 +329,8 @@ export default function MapSelectionManagement() {
 
   // 懒加载：筛选条件变化时重置为初始条数
   useEffect(() => {
-    setVisible(60);
-  }, [filtered]);
+    setVisible(view === "table" ? 30 : 60);
+  }, [filtered, view]);
 
   // 排序：先按 MOD 顺序（NM/HD/HR/DT/LZ/TB），再按 MOD 位，最后按添加时间
   const sorted = useMemo(() => {
@@ -340,9 +352,7 @@ export default function MapSelectionManagement() {
 
   // 只取当前已加载图的评论并缓存 id：首屏不再一次性拉全赛季几百条，加载更多时增量补齐
   useEffect(() => {
-    const missing = lazyList
-      .map((m) => m.id)
-      .filter((id) => !commentsFetchedRef.current.has(id));
+    const missing = lazyList.map((m) => m.id).filter((id) => !commentsFetchedRef.current.has(id));
     if (missing.length === 0) return;
     void api
       .get<Record<string, MapComment[]>>(
@@ -675,7 +685,7 @@ export default function MapSelectionManagement() {
               <DialogTitle>添加选图</DialogTitle>
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
             </DialogHeader>
-            <div className="grid min-w-0 grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
+            <div className="grid min-w-0 grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto overscroll-contain [contain:paint] pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
               <MapMetaFields
                 seasonOptions={seasonOptions}
                 season={addSeason}
@@ -771,9 +781,7 @@ export default function MapSelectionManagement() {
                   onModRaw={applyModsRaw}
                   stats={formStats}
                   baseStats={baseStats}
-                  onStatChange={(key, value) =>
-                    setFormStats((s) => ({ ...s, [key]: value }))
-                  }
+                  onStatChange={(key, value) => setFormStats((s) => ({ ...s, [key]: value }))}
                   showCalcLoading={calcBusy}
                 />
               )}
@@ -856,10 +864,7 @@ export default function MapSelectionManagement() {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
-            <Select
-              value={season}
-              onValueChange={(v) => setSeason(v)}
-            >
+            <Select value={season} onValueChange={(v) => setSeason(v)}>
               <SelectTrigger className="min-w-0 w-full sm:w-32">
                 <SelectValue placeholder="全部" />
               </SelectTrigger>
@@ -875,10 +880,7 @@ export default function MapSelectionManagement() {
           </div>
           <div className="flex min-w-0 items-center gap-2">
             <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
-            <Select
-              value={category}
-              onValueChange={(v) => setCategory(v)}
-            >
+            <Select value={category} onValueChange={(v) => setCategory(v)}>
               <SelectTrigger className="min-w-0 w-full sm:w-28">
                 <SelectValue />
               </SelectTrigger>
@@ -961,7 +963,7 @@ export default function MapSelectionManagement() {
           <HoverCardContent side="bottom" align="end" className="w-auto p-0">
             <StageStatsList
               rows={statRows}
-              listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3"
+              listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint] p-3"
               emptyClassName="p-4 text-xs text-(--pc-faint)"
             />
           </HoverCardContent>
@@ -995,7 +997,10 @@ export default function MapSelectionManagement() {
 
       {lazyList.length < filtered.length && (
         <div className="mt-6 flex justify-center">
-          <Button variant="outline" onClick={() => setVisible((v) => v + 60)}>
+          <Button
+            variant="outline"
+            onClick={() => startTransition(() => setVisible((v) => v + pageSize))}
+          >
             加载更多（{lazyList.length} / {filtered.length}）
           </Button>
         </div>
@@ -1068,7 +1073,7 @@ export default function MapSelectionManagement() {
           </DialogHeader>
           <StageStatsList
             rows={statRows}
-            listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto"
+            listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint]"
             emptyClassName="py-4 text-center text-xs text-(--pc-faint)"
           />
         </DialogContent>
