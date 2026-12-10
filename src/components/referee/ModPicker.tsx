@@ -85,6 +85,8 @@ export default function ModPicker({ value, onChange }: ModPickerProps) {
     if (!entry) return;
     const settings = defaultSettings(entry);
     onChange([...value, settings ? { acronym, settings } : { acronym }]);
+    // 确认后重置搜索并收起选择面板
+    closeSearch();
   };
 
   const toggleMod = (acronym: string) => {
@@ -95,12 +97,11 @@ export default function ModPicker({ value, onChange }: ModPickerProps) {
     addMod(acronym);
   };
 
-  /** 回车：把当前匹配的第一个未添加 mod 加进去，清空后继续输入下一个 */
+  /** 回车：把当前匹配的第一个未添加 mod 加进去，随后重置并收起面板 */
   const pickSearchResult = () => {
     const first = searchResults.find((m) => !value.some((v) => v.acronym === m.Acronym));
     if (first) addMod(first.Acronym);
-    setSearch("");
-    inputRef.current?.focus();
+    else closeSearch();
   };
 
   const openSearch = () => {

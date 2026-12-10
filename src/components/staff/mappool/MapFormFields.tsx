@@ -19,6 +19,14 @@ import type { StatForm, StatFormKey } from "./helpers";
 
 export type MapType = "normal" | "original" | "custom";
 
+/** 四个难度属性的输入范围；其余字段保持任意数值 */
+const DIFFICULTY_LIMITS: Partial<Record<"cs" | "ar" | "od" | "hp", { min: number; max: number }>> = {
+  cs: { min: 0, max: 11 },
+  ar: { min: 0, max: 11 },
+  od: { min: 0, max: 11 },
+  hp: { min: 0, max: 11 },
+};
+
 /** 输入格顺序与原有表单一致：CS / AR / OD / HP / 时长 / MaxCombo / BPM / 星数 */
 const STAT_INPUT_ORDER: readonly StatFormKey[] = [
   "cs",
@@ -166,6 +174,7 @@ export function MapModStatsFields({
       <MapStatsGrid className="min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
         {STAT_INPUT_ORDER.map((key) => {
           const field = STAT_FIELDS.find((f) => f.key === key)!;
+          const limit = DIFFICULTY_LIMITS[key as keyof typeof DIFFICULTY_LIMITS];
           return (
             <label
               key={key}
@@ -182,9 +191,26 @@ export function MapModStatsFields({
               <input
                 aria-label={field.label}
                 type="number"
-                step="any"
+                step={limit ? "0.1" : "any"}
+                {...(limit ? { min: limit.min, max: limit.max } : {})}
                 value={stats[key]}
-                onChange={(e) => onStatChange(key, e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (limit && raw !== "") {
+                    const n = Number(raw);
+                    if (Number.isFinite(n)) {
+                      if (n < limit.min) {
+                        onStatChange(key, String(limit.min));
+                        return;
+                      }
+                      if (n > limit.max) {
+                        onStatChange(key, String(limit.max));
+                        return;
+                      }
+                    }
+                  }
+                  onStatChange(key, raw);
+                }}
                 className={cn(
                   "mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none",
                   baseStats[key] && baseStats[key] !== stats[key] && "text-pc-primary",

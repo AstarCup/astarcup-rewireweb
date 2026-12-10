@@ -427,10 +427,11 @@ const MapCardItem = memo(function MapCardItem({
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
   return (
     <Card
+      data-map-id={map.id}
       onContextMenu={onContextMenu}
       // 渲染级虚拟化：视口外的卡片跳过布局/绘制，DOM 与交互结构保持不变
       className={cn(
-        "group relative overflow-hidden p-0 [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
+        "group relative scroll-mt-24 overflow-hidden p-0 [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
         map.approved && "border-l-8",
       )}
       style={map.approved ? { borderLeftColor: "var(--pc-teal)" } : undefined}

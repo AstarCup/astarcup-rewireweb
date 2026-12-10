@@ -136,6 +136,8 @@ export default function MapSelectionManagement() {
   const [commentsByMap, setCommentsByMap] = useState<Record<string, MapComment[]>>({});
   const commentsFetchedRef = useRef<Set<number>>(new Set());
   const [statsOpen, setStatsOpen] = useState(false);
+  /** 添加成功后需要定位到的新图 id */
+  const focusMapIdRef = useRef<number | null>(null);
 
   const seasonOptions = buildSeasonOptions(settings);
 
@@ -350,6 +352,45 @@ export default function MapSelectionManagement() {
   const lazyList = useMemo(() => sorted.slice(0, visible), [sorted, visible]);
   const groups = useMemo(() => groupMaps(lazyList), [lazyList]);
 
+  // 新图不在已渲染的前 N 条里时，先把它纳入渲染范围
+  useEffect(() => {
+    const id = focusMapIdRef.current;
+    if (id == null) return;
+    const idx = sorted.findIndex((m) => m.id === id);
+    if (idx >= 0) setVisible((v) => Math.max(v, idx + 1));
+  }, [sorted]);
+
+  // 渲染后滚动到新图并短暂高亮（仅卡片视图）
+  useEffect(() => {
+    const id = focusMapIdRef.current;
+    if (id == null) return;
+    if (view === "table") {
+      focusMapIdRef.current = null;
+      return;
+    }
+    if (!lazyList.some((m) => m.id === id)) return;
+    // 等两帧：让 content-visibility:auto 的卡片完成真实布局后再取位置
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>(`[data-map-id="${id}"]`);
+        if (!el) return;
+        focusMapIdRef.current = null;
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.style.outline = "3px solid var(--pc-primary)";
+        el.style.outlineOffset = "2px";
+        window.setTimeout(() => {
+          el.style.outline = "";
+          el.style.outlineOffset = "";
+        }, 2400);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [lazyList, view]);
+
   // 只取当前已加载图的评论并缓存 id：首屏不再一次性拉全赛季几百条，加载更多时增量补齐
   useEffect(() => {
     const missing = lazyList.map((m) => m.id).filter((id) => !commentsFetchedRef.current.has(id));
@@ -512,7 +553,7 @@ export default function MapSelectionManagement() {
       return;
     }
     setBusy("add");
-    const res = await api.post("/api/map-selections", {
+    const res = await api.post<{ id?: number }>("/api/map-selections", {
       selectedBy: user?.osuId ?? "",
       url: pickedInfo.url ?? bmUrl,
       modGroup: mods,
@@ -531,6 +572,12 @@ export default function MapSelectionManagement() {
     setBusy("");
     if (res.ok) {
       toast({ title: "选图已添加" });
+      if (res.data?.id != null) focusMapIdRef.current = Number(res.data.id);
+      // 切到刚添加的赛季/阶段，并清掉可能把新图筛掉的 mod / 搜索条件
+      setSeason(addSeason);
+      setCategory(addCategory);
+      setModFilter("全部");
+      setSearch("");
       setAddOpen(false);
       setBmUrl("");
       setParseResult([]);
