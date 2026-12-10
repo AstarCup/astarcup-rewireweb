@@ -6,6 +6,7 @@ import PageTransition from "@/components/layout/PageTransition";
 import { useStoredState } from "@/hooks/useStoredState";
 import BackToTop from "@/components/layout/BackToTop";
 import CursorToggle from "@/components/layout/CursorToggle";
+import InstallApp from "@/components/layout/InstallApp";
 import OsuCursor from "@/components/effects/OsuCursor";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -96,6 +97,8 @@ export default function App() {
         </Route>
       </Routes>
       <BackToTop />
+      {/* 移动端「安装应用」入口：以独立窗口全屏打开 */}
+      <InstallApp />
       {/* 左下角开关：关掉后自定义光标和可点击元素指示框一起关闭（后台页面不显示） */}
       {!pathname.startsWith("/staff-dashboard") && (
         <CursorToggle enabled={cursorEnabled} onToggle={toggleCursor} />
