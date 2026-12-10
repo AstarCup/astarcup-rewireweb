@@ -14636,7 +14636,7 @@ function buildSliderBody(path, radius, borderColor, trackColor, quality, borderO
   }
   return { bmp: osc, ox, oy, w, h };
 }
-var _sliderMaskCache = /* @__PURE__ */ new WeakMap();
+var _sliderBodyLayerCache = /* @__PURE__ */ new WeakMap();
 function getSliderBodyBitmap(slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly) {
   let cached = _sliderBodyCache.get(slider);
   if (cached === void 0 || cached.radius !== radius || cached.borderColor !== borderColor || cached.trackColor !== trackColor || cached.flipX !== flipX || cached.flipY !== flipY || cached.quality !== quality || cached.borderOnly !== borderOnly) {
@@ -14658,48 +14658,87 @@ function drawSliderBody(ctx, slider, path, radius, borderColor, trackColor, flip
     ctx.drawImage(full.bmp, full.ox, full.oy, full.w, full.h);
     return;
   }
-  // Local fork: shrink phase reuses the cached full body and clips it with one
-  // thick stroke mask per frame, instead of rebuilding 64 concentric strokes
-  // (plus a fresh OffscreenCanvas) every frame.
-  const idx = bodyProgress * (path.length - 1);
+  // Local fork: the body keeps running from the ball to the far end. The mask
+  // stroke has a round cap that extends one radius past its endpoint, so shift
+  // the cut point one radius further along the path — the body then ends exactly
+  // at the ball centre. The separate half-circle at the ball is untouched.
+  const n = path.length;
+  const idx = bodyProgress * (n - 1);
   const lo = Math.floor(idx);
-  const hi = Math.min(lo + 1, path.length - 1);
+  const hi = Math.min(lo + 1, n - 1);
   const frac = idx - lo;
   const bx = path[lo].x + (path[hi].x - path[lo].x) * frac;
   const by = path[lo].y + (path[hi].y - path[lo].y) * frac;
-  const ahead = reverse
-    ? [...path.slice(0, hi), { x: bx, y: by }]
-    : [{ x: bx, y: by }, ...path.slice(hi)];
-  if (ahead.length < 2)
+  // Cut exactly at the ball centre; the stroke below uses a butt cap there so
+  // the drawn half-circle closes the body instead of overlapping a round cap.
+  const keep = reverse ? [...path.slice(0, lo + 1), { x: bx, y: by }] : [{ x: bx, y: by }, ...path.slice(hi)];
+  if (keep.length < 2)
     return;
   const pw = full.bmp.width, ph = full.bmp.height;
-  let mask = _sliderMaskCache.get(slider);
-  if (mask === void 0 || mask.canvas.width !== pw || mask.canvas.height !== ph) {
+  let layer = _sliderBodyLayerCache.get(slider);
+  if (layer === void 0 || layer.canvas.width !== pw || layer.canvas.height !== ph) {
     const canvas = new OffscreenCanvas(pw, ph);
-    mask = { canvas, ctx: canvas.getContext("2d") };
-    _sliderMaskCache.set(slider, mask);
+    const maskCanvas = new OffscreenCanvas(pw, ph);
+    layer = { canvas, ctx: canvas.getContext("2d"), maskCanvas, maskCtx: maskCanvas.getContext("2d") };
+    _sliderBodyLayerCache.set(slider, layer);
   }
-  const mc = mask.ctx;
+  // Build the whole keep-region on a separate mask canvas first. Applying
+  // destination-in twice in a row would intersect the shapes instead of
+  // unioning them and tear the body apart.
+  const mc = layer.maskCtx;
   mc.setTransform(1, 0, 0, 1, 0, 0);
   mc.clearRect(0, 0, pw, ph);
   mc.setTransform(quality, 0, 0, quality, 0, 0);
   mc.globalCompositeOperation = "source-over";
-  mc.drawImage(full.bmp, 0, 0, full.w, full.h);
-  mc.globalCompositeOperation = "destination-in";
-  mc.beginPath();
-  const [sx, sy] = toCanvas(ahead[0].x, ahead[0].y);
-  mc.moveTo(sx - full.ox, sy - full.oy);
-  for (let i = 1; i < ahead.length; i++) {
-    const [px, py] = toCanvas(ahead[i].x, ahead[i].y);
-    mc.lineTo(px - full.ox, py - full.oy);
-  }
-  mc.lineCap = "round";
+  mc.lineCap = "butt";
   mc.lineJoin = "round";
   mc.lineWidth = 2 * radius + 1;
   mc.strokeStyle = "#000";
+  mc.fillStyle = "#000";
+  mc.beginPath();
+  const [sx, sy] = toCanvas(keep[0].x, keep[0].y);
+  mc.moveTo(sx - full.ox, sy - full.oy);
+  for (let i = 1; i < keep.length; i++) {
+    const [px, py] = toCanvas(keep[i].x, keep[i].y);
+    mc.lineTo(px - full.ox, py - full.oy);
+  }
   mc.stroke();
-  mc.globalCompositeOperation = "source-over";
-  ctx.drawImage(mask.canvas, full.ox, full.oy, full.w, full.h);
+  const farPt = reverse ? path[0] : path[n - 1];
+  const [fx, fy] = toCanvas(farPt.x, farPt.y);
+  mc.beginPath();
+  mc.arc(fx - full.ox, fy - full.oy, radius + 0.5, 0, Math.PI * 2);
+  mc.fill();
+  const lc = layer.ctx;
+  lc.setTransform(1, 0, 0, 1, 0, 0);
+  lc.clearRect(0, 0, pw, ph);
+  lc.setTransform(quality, 0, 0, quality, 0, 0);
+  lc.globalCompositeOperation = "source-over";
+  lc.drawImage(full.bmp, 0, 0, full.w, full.h);
+  lc.globalCompositeOperation = "destination-in";
+  lc.drawImage(layer.maskCanvas, 0, 0, full.w, full.h);
+  lc.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer.canvas, full.ox, full.oy, full.w, full.h);
+
+  // Solid half-circle trailing the ball, in the slider border colour.
+  const prev = path[Math.max(0, lo - 1)];
+  const next = path[Math.min(n - 1, lo + 1)];
+  const [px, py] = toCanvas(prev.x, prev.y);
+  const [nx, ny] = toCanvas(next.x, next.y);
+  const ang = reverse ? Math.atan2(ny - py, nx - px) : Math.atan2(py - ny, px - nx);
+  const [ballX, ballY] = toCanvas(bx, by);
+  ctx.save();
+  // Slider-style inner shadow just inside the border arc.
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = Math.max(1, radius * 0.22);
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, radius, ang - Math.PI / 2, ang + Math.PI / 2);
+  ctx.stroke();
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = Math.max(1, radius * 0.1);
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, radius * 0.9, ang - Math.PI / 2, ang + Math.PI / 2);
+  ctx.stroke();
+  ctx.restore();
 }
 function pointAtFraction3(path, t) {
   if (path.length === 0)
