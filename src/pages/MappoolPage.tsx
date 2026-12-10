@@ -62,10 +62,17 @@ function displayTitle(m: MapSelection, useUnicode: boolean): string {
   return [artist, title].filter(Boolean).join(" - ") || "未知曲目";
 }
 
-/** URL 上的 category 深链优先于本地存储；其余读写仍是 localStorage */
+/** URL 上的 category 深链优先于本地存储；兼容旧链接里的“全部”并回落到默认轮次 */
+const validCategories = new Set(CATEGORY_OPTIONS.map((o) => o.value));
+const normalizeCategory = (value: string | null) =>
+  value && validCategories.has(value) ? value : null;
+
 const categoryStorage = {
-  getItem: (key: string) =>
-    new URLSearchParams(window.location.search).get("category") ?? localStorage.getItem(key),
+  getItem: (key: string) => {
+    const fromUrl = normalizeCategory(new URLSearchParams(window.location.search).get("category"));
+    if (fromUrl) return fromUrl;
+    return normalizeCategory(localStorage.getItem(key)) ?? CATEGORY_OPTIONS[0].value;
+  },
   setItem: (key: string, value: string) => localStorage.setItem(key, value),
   removeItem: (key: string) => localStorage.removeItem(key),
 };
@@ -424,9 +431,11 @@ export default function MappoolPage() {
     setInit(true);
   }, [setInit]);
 
-  const [category, setCategory] = useStoredState<string>("mappool_category", "全部", {
-    storage: categoryStorage,
-  });
+  const [category, setCategory] = useStoredState<string>(
+    "mappool_category",
+    CATEGORY_OPTIONS[0].value,
+    { storage: categoryStorage },
+  );
   const [view, setView] = useStoredState<ViewMode>("mappool_view", "card", {
     storage: localStorage,
   });
@@ -482,8 +491,7 @@ export default function MappoolPage() {
   // Reflect category in the URL（保留 path/hash 与其他 query 参数，便于分享深链）
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (category === "全部") params.delete("category");
-    else params.set("category", category);
+    params.set("category", category);
     const suffix = params.toString();
     window.history.replaceState(
       null,
@@ -506,9 +514,7 @@ export default function MappoolPage() {
   const poolUrl = (s: string, c: string) =>
     "/api/map-selections" +
     (s
-      ? `?season=${encodeURIComponent(s)}&approved=true${
-          c === "全部" ? "" : `&category=${encodeURIComponent(c)}`
-        }`
+      ? `?season=${encodeURIComponent(s)}&approved=true&category=${encodeURIComponent(c)}`
       : "");
 
   useEffect(() => {
@@ -529,11 +535,11 @@ export default function MappoolPage() {
 
   const groups = groupMaps(data ?? []);
 
-  /** 筛选控件（桌面顶部栏与移动 Popover 共用同一份状态；赛季/轮次是 Select、视图是自定义蓝底切换，非 primary/outline tabs） */
+  /** 筛选控件（桌面顶部栏与移动 Popover 共用同一份状态；赛季用 Select、轮次用按钮组切换） */
   const filterControls = (compact: boolean) => (
     <div className={compact ? "grid gap-3 text-right" : "flex flex-wrap items-center gap-3"}>
       {/* 赛季 / 轮次 */}
-      <div className={compact ? "grid grid-cols-2 gap-2" : "flex flex-wrap items-end gap-3"}>
+      <div className={compact ? "grid gap-2" : "flex flex-wrap items-end gap-3"}>
         <div className="flex flex-col gap-1">
           {compact && <span className="text-[11px] font-bold text-(--pc-faint)">赛季</span>}
           <Select
@@ -554,22 +560,29 @@ export default function MappoolPage() {
         </div>
         <div className="flex flex-col gap-1">
           {compact && <span className="text-[11px] font-bold text-(--pc-faint)">轮次</span>}
-          <Select
-            value={category}
-            onValueChange={(v) => setCategory(v)}
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-paper) p-1",
+              !compact && "h-10",
+            )}
           >
-            <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
-              <SelectValue placeholder="选择轮次" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="全部">All</SelectItem>
-              {CATEGORY_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {CATEGORY_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => setCategory(o.value)}
+                className={cn(
+                  "rounded-lg px-2.5 text-xs font-bold transition-colors",
+                  compact ? "py-1" : "h-full py-1.5",
+                  category === o.value
+                    ? "bg-pc-blue text-pc-cream"
+                    : "text-(--pc-slate) hover:text-(--pc-ink)",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -641,7 +654,7 @@ export default function MappoolPage() {
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-(--pc-slate) sm:hidden">
           <span className="font-bold text-(--pc-ink)">{season ? season.toUpperCase() : "全部赛季"}</span>
           <span className="text-(--pc-faint)">·</span>
-          <span>{category === "全部" ? "全部轮次" : CATEGORY_LABEL[category] ?? category}</span>
+          <span>{CATEGORY_LABEL[category] ?? category}</span>
         </div>
 
         {(!settingsReady || loading) && <LoadingBlock label="正在加载图池…" />}
