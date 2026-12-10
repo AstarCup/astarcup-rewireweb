@@ -742,7 +742,7 @@ export default function AutoReplayDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-7xl overflow-hidden p-0">
-        <div className="grid max-h-[88vh] grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px] lg:overflow-hidden">
+        <div className="grid grid-cols-1 lg:max-h-[88vh] lg:grid-cols-[minmax(0,1fr)_340px] lg:overflow-hidden">
           <div className="min-w-0 lg:overflow-y-auto">
             <div
               ref={stageRef}

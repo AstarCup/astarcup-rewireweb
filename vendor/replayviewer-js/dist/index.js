@@ -14636,36 +14636,70 @@ function buildSliderBody(path, radius, borderColor, trackColor, quality, borderO
   }
   return { bmp: osc, ox, oy, w, h };
 }
+var _sliderMaskCache = /* @__PURE__ */ new WeakMap();
+function getSliderBodyBitmap(slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly) {
+  let cached = _sliderBodyCache.get(slider);
+  if (cached === void 0 || cached.radius !== radius || cached.borderColor !== borderColor || cached.trackColor !== trackColor || cached.flipX !== flipX || cached.flipY !== flipY || cached.quality !== quality || cached.borderOnly !== borderOnly) {
+    const built = buildSliderBody(path, radius, borderColor, trackColor, quality, borderOnly);
+    if (built === null)
+      return null;
+    cached = { ...built, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly };
+    _sliderBodyCache.set(slider, cached);
+  }
+  return cached;
+}
 function drawSliderBody(ctx, slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly = false, bodyProgress = 0, reverse = false) {
   if (bodyProgress >= 1 || path.length < 2)
     return;
-  let bmp;
-  if (bodyProgress > 0) {
-    // Local fork: the slider body shrinks with the ball — draw only the part ahead of it.
-    const idx = bodyProgress * (path.length - 1);
-    const lo = Math.floor(idx);
-    const hi = Math.min(lo + 1, path.length - 1);
-    const frac = idx - lo;
-    const bx = path[lo].x + (path[hi].x - path[lo].x) * frac;
-    const by = path[lo].y + (path[hi].y - path[lo].y) * frac;
-    const ahead = reverse
-      ? [...path.slice(0, hi), { x: bx, y: by }]
-      : [{ x: bx, y: by }, ...path.slice(hi)];
-    bmp = buildSliderBody(ahead, radius, borderColor, trackColor, quality, borderOnly);
-  } else {
-    let cached = _sliderBodyCache.get(slider);
-    if (cached === void 0 || cached.radius !== radius || cached.borderColor !== borderColor || cached.trackColor !== trackColor || cached.flipX !== flipX || cached.flipY !== flipY || cached.quality !== quality || cached.borderOnly !== borderOnly) {
-      const built = buildSliderBody(path, radius, borderColor, trackColor, quality, borderOnly);
-      if (built === null)
-        return;
-      cached = { ...built, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly };
-      _sliderBodyCache.set(slider, cached);
-    }
-    bmp = cached;
-  }
-  if (bmp === null || bmp === void 0)
+  const full = getSliderBodyBitmap(slider, path, radius, borderColor, trackColor, flipX, flipY, quality, borderOnly);
+  if (full === null)
     return;
-  ctx.drawImage(bmp.bmp, bmp.ox, bmp.oy, bmp.w, bmp.h);
+  if (bodyProgress <= 0) {
+    ctx.drawImage(full.bmp, full.ox, full.oy, full.w, full.h);
+    return;
+  }
+  // Local fork: shrink phase reuses the cached full body and clips it with one
+  // thick stroke mask per frame, instead of rebuilding 64 concentric strokes
+  // (plus a fresh OffscreenCanvas) every frame.
+  const idx = bodyProgress * (path.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.min(lo + 1, path.length - 1);
+  const frac = idx - lo;
+  const bx = path[lo].x + (path[hi].x - path[lo].x) * frac;
+  const by = path[lo].y + (path[hi].y - path[lo].y) * frac;
+  const ahead = reverse
+    ? [...path.slice(0, hi), { x: bx, y: by }]
+    : [{ x: bx, y: by }, ...path.slice(hi)];
+  if (ahead.length < 2)
+    return;
+  const pw = full.bmp.width, ph = full.bmp.height;
+  let mask = _sliderMaskCache.get(slider);
+  if (mask === void 0 || mask.canvas.width !== pw || mask.canvas.height !== ph) {
+    const canvas = new OffscreenCanvas(pw, ph);
+    mask = { canvas, ctx: canvas.getContext("2d") };
+    _sliderMaskCache.set(slider, mask);
+  }
+  const mc = mask.ctx;
+  mc.setTransform(1, 0, 0, 1, 0, 0);
+  mc.clearRect(0, 0, pw, ph);
+  mc.setTransform(quality, 0, 0, quality, 0, 0);
+  mc.globalCompositeOperation = "source-over";
+  mc.drawImage(full.bmp, 0, 0, full.w, full.h);
+  mc.globalCompositeOperation = "destination-in";
+  mc.beginPath();
+  const [sx, sy] = toCanvas(ahead[0].x, ahead[0].y);
+  mc.moveTo(sx - full.ox, sy - full.oy);
+  for (let i = 1; i < ahead.length; i++) {
+    const [px, py] = toCanvas(ahead[i].x, ahead[i].y);
+    mc.lineTo(px - full.ox, py - full.oy);
+  }
+  mc.lineCap = "round";
+  mc.lineJoin = "round";
+  mc.lineWidth = 2 * radius + 1;
+  mc.strokeStyle = "#000";
+  mc.stroke();
+  mc.globalCompositeOperation = "source-over";
+  ctx.drawImage(mask.canvas, full.ox, full.oy, full.w, full.h);
 }
 function pointAtFraction3(path, t) {
   if (path.length === 0)

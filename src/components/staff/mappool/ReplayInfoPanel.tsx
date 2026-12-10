@@ -110,7 +110,7 @@ export const ReplayMapInfo = memo(function ReplayMapInfo({ map }: { map: MapSele
 /** 预览弹窗右侧评论栏 */
 export const ReplayComments = memo(function ReplayComments({ comments }: { comments: MapComment[] }) {
   return (
-    <aside className="flex min-h-0 flex-col border-t border-(--pc-border) bg-(--pc-white) lg:border-l lg:border-t-0">
+    <aside className="flex flex-col border-t border-(--pc-border) bg-(--pc-white) lg:min-h-0 lg:border-l lg:border-t-0">
       <div className="flex items-center gap-2 border-b border-(--pc-border) px-4 py-3">
         <MessageSquare className="h-4 w-4 text-pc-primary" />
         <h3 className="font-bold text-sm text-(--pc-ink)">评论</h3>
@@ -118,7 +118,7 @@ export const ReplayComments = memo(function ReplayComments({ comments }: { comme
           {comments.length}
         </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {comments.length === 0 ? (
           <p className="py-10 text-center text-xs text-(--pc-faint)">暂无评论</p>
         ) : (
