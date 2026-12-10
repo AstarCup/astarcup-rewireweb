@@ -63,22 +63,81 @@ const WALL_CLOCK_FORMAT = new Intl.DateTimeFormat("zh-CN", {
 
 /** 后端将本地(+8)墙钟时间按 UTC 序列化(+00:00)，此处按 +08:00 墙钟解析，避免偏移 8 小时 */
 export function formatWallClock(iso?: string | null): string {
-  if (!iso) return "-";
+  const p = wallClockParts(iso);
+  if (!p) return "-";
+  return `${p.year}年${p.month}月${p.day}日 ${p.hour}:${p.minute}`;
+}
+
+/** 秒 → mm:ss（padMinutes=true 时分钟也补零，用于倒计时） */
+export function fmtMmss(total: number | null | undefined, padMinutes = false): string {
+  if (total == null || !Number.isFinite(total)) return "-";
+  const s = Math.max(0, Math.round(total));
+  const m = Math.floor(s / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return `${padMinutes ? String(m).padStart(2, "0") : m}:${sec}`;
+}
+
+/** 时钟（HH:mm:ss，无日期），用于事件日志 */
+export function formatClock(date: Date | string | number = new Date()): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+/** 文件名安全时间戳（UTC，YYYY-MM-DD-HH-mm-ss），用于导出日志文件名 */
+export function fileTimestamp(date: Date | string | number = new Date()): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "1970-01-01-00-00-00";
+  return d.toISOString().replace(/[:T]/g, "-").slice(0, 19);
+}
+
+/** 后端按 UTC 序列化的本地(+8)墙钟时间 → 原始组件，供各页面按需要格式化 */
+export function wallClockParts(iso?: string | null): {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  minute: string;
+} | null {
+  if (!iso) return null;
   const naive = iso.replace(/Z$/, "").replace(/[+-]\d{2}:\d{2}$/, "");
   const d = new Date(`${naive}+08:00`);
-  if (Number.isNaN(d.getTime())) return "-";
-  // 用 formatToParts 取值，不依赖 toLocaleString 的分隔符 / 空格形式
+  if (Number.isNaN(d.getTime())) return null;
   const parts = WALL_CLOCK_FORMAT.formatToParts(d);
   const get = (type: "year" | "month" | "day" | "hour" | "minute") =>
     parts.find((p) => p.type === type)?.value ?? "";
-  const year = get("year");
-  const month = get("month");
-  const day = get("day");
-  let hour = get("hour");
-  // 某些引擎午夜会输出 24 时
-  if (hour === "24") hour = "00";
-  const minute = get("minute").padStart(2, "0");
-  return `${year}年${month}月${day}日 ${hour.padStart(2, "0")}:${minute}`;
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: hour.padStart(2, "0"),
+    minute: get("minute").padStart(2, "0"),
+  };
+}
+
+/** 有限并发 map：用于批量请求时限制同时在途数量 */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+/** 排名展示：#1 / #1,234 */
+export function fmtRank(rank: number | string | null | undefined): string {
+  return `#${fmtInt(rank ?? 0)}`;
 }
 
 const PLATFORM_LABELS: Record<string, string> = {

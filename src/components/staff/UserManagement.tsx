@@ -4,6 +4,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
+import { copyText } from "@/lib/notify";
 import { SectionTitle } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import UserAvatar from "@/components/UserAvatar";
@@ -25,17 +26,9 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { formatDate } from "@/lib/utils";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useCrudDelete } from "@/hooks/useCrudDelete";
+import { formatDate, mapLimit } from "@/lib/utils";
 import { REG_STATUS_OPTIONS, REG_STATUS_VARIANT, REG_STATUS_LABEL } from "@/lib/types";
 import type { AdminUserStub } from "@/lib/types";
 
@@ -51,7 +44,6 @@ export default function UserManagement() {
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserStub | null>(null);
-  const [delBusy, setDelBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
   const [seasonFilter, setSeasonFilter] = useState("all");
@@ -87,45 +79,26 @@ export default function UserManagement() {
       api.patch(`/api/admin/users/${u.osuId}`, { registrationStatus: status }),
     );
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDelBusy(true);
-    const res = await api.delete(`/api/admin/users/${deleteTarget.osuId}`);
-    setDelBusy(false);
-    setDeleteTarget(null);
-    if (res.ok) {
-      toast({ title: "用户已删除" });
+  // osuId 是字符串，useCrudDelete 的 id 用列表下标承载，映射回 osuId 发请求
+  const userOsuIds = useMemo(() => (data ?? []).map((u) => u.osuId), [data]);
+  const { busy: delBusy, remove: removeUser } = useCrudDelete({
+    endpoint: (id) => `/api/admin/users/${userOsuIds[id]}`,
+    okTitle: "用户已删除",
+    failTitle: "删除失败",
+    onDeleted: () => {
       void load();
-    } else {
-      toast({ variant: "destructive", title: "删除失败" });
-    }
-  };
-
-  const copyText = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast({ title: `已复制 ${label}` });
-    } catch {
-      toast({ variant: "destructive", title: "复制失败" });
-    }
-  };
+    },
+  });
 
   const batchResetStatus = async () => {
     const list = filtered;
     if (list.length === 0) return;
     setBusy("batch-reset");
     // 限制并发，避免一次性打爆后端
-    const CONCURRENCY = 5;
-    let ok = 0;
-    for (let i = 0; i < list.length; i += CONCURRENCY) {
-      const chunk = list.slice(i, i + CONCURRENCY);
-      const results = await Promise.all(
-        chunk.map((u) =>
-          api.patch(`/api/admin/users/${u.osuId}`, { registrationStatus: "not_registered" }),
-        ),
-      );
-      ok += results.filter((r) => r.ok).length;
-    }
+    const results = await mapLimit(list, 5, (u) =>
+      api.patch(`/api/admin/users/${u.osuId}`, { registrationStatus: "not_registered" }),
+    );
+    const ok = results.filter((r) => r.ok).length;
     setBusy(null);
     toast(
       ok === list.length
@@ -309,29 +282,18 @@ export default function UserManagement() {
                       删除
                     </ContextMenuItem>
                   </ContextMenuContent>
-                  <AlertDialog
+                  <ConfirmDeleteDialog
                     open={deleteTarget?.osuId === u.osuId}
                     onOpenChange={(o) => !o && setDeleteTarget(null)}
-                  >
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>删除用户</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          确定删除用户「{u.username}」吗？此操作不可撤销。
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>取消</AlertDialogCancel>
-                        <AlertDialogAction
-                          variant="destructive"
-                          onClick={confirmDelete}
-                          disabled={delBusy}
-                        >
-                          {delBusy ? "删除中…" : "确认删除"}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                    title="删除用户"
+                    description={`确定删除用户「${u.username}」吗？此操作不可撤销。`}
+                    busy={delBusy !== null}
+                    onConfirm={() => {
+                      void removeUser(userOsuIds.indexOf(u.osuId)).then(() =>
+                        setDeleteTarget(null),
+                      );
+                    }}
+                  />
                 </ContextMenu>
               );
             })}

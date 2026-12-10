@@ -1,9 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useStoredState } from "@/hooks/useStoredState";
+
+/** 隐私模式 / 沙箱下 localStorage 可能不可用，失败时回退内存状态 */
+const themeStorage = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+})();
 
 export default function ThemeToggle({ borderless = false }: { borderless?: boolean }) {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  // index.html 在首帧前已按 localStorage 的 "theme" 设置 html.dark：
+  // 以 DOM 类作为初始值可保持原行为，持久化仍使用同一个 key 与 "dark"/"light" 取值。
+  const [theme, setTheme] = useStoredState<"light" | "dark">(
+    "theme",
+    document.documentElement.classList.contains("dark") ? "dark" : "light",
+    { storage: themeStorage },
+  );
+  const dark = theme === "dark";
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -11,16 +28,11 @@ export default function ThemeToggle({ borderless = false }: { borderless?: boole
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", dark ? "#17130e" : "#fdf6ee");
-    try {
-      localStorage.setItem("theme", dark ? "dark" : "light");
-    } catch {
-      /* ignore */
-    }
   }, [dark]);
 
   return (
     <button
-      onClick={() => setDark((d) => !d)}
+      onClick={() => setTheme(dark ? "light" : "dark")}
       aria-label="切换深色模式"
       className={cn(
         "grid place-items-center rounded-xl text-(--pc-slate) transition-all duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)",

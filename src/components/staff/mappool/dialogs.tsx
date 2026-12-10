@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { api, qs } from "@/lib/api";
@@ -7,13 +7,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -25,14 +18,12 @@ import {
 } from "@/components/ui/dialog";
 import { MOD_COLORS, modBadgeStyle, modBase, buildModRawJson } from "@/lib/mods";
 import ModChips from "./ModChips";
-import { CATEGORY_OPTIONS, seasonOptions as buildSeasonOptions } from "@/lib/types";
-import { cn, fmt, osuAvatarUrl } from "@/lib/utils";
-import type { MapSelection, MapComment, ModStatsResult } from "@/lib/types";
-import { STAT_FIELDS } from "./stats";
-import ModPositionPicker from "./ModPositionPicker";
-import ModToggle from "./ModToggle";
-import ModPicker from "@/components/referee/ModPicker";
-import type { RefMod } from "@/lib/ref";
+import { seasonOptions as buildSeasonOptions } from "@/lib/types";
+import { osuAvatarUrl } from "@/lib/utils";
+import type { MapSelection, MapComment } from "@/lib/types";
+import { MapFormFields, type MapType } from "./MapFormFields";
+import { useMapStatsForm } from "./useMapStatsForm";
+import { statFormValues } from "./helpers";
 
 export function CommentDialog({
   open,
@@ -236,67 +227,34 @@ export function AdjustStatsDialog({
   const { settings } = useApp();
   const seasonOptions = buildSeasonOptions(settings);
   const [busy, setBusy] = useState(false);
-  /** 打开弹窗时的原始数值（用于和新计算结果对比） */
-  const [baseValues, setBaseValues] = useState<Record<string, string>>({});
-  const [values, setValues] = useState<Record<string, string>>({});
   const [season, setSeason] = useState("");
   const [category, setCategory] = useState("");
-  const [mods, setMods] = useState("NM");
-  const [modPosition, setModPosition] = useState("");
-  const [modRaw, setModRaw] = useState<RefMod[]>([]);
   const [comment, setComment] = useState("");
-  const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
-  const [calcBusy, setCalcBusy] = useState(false);
-  const calcSeq = useRef(0);
-
-  /** MOD组变化时同步刷新 MOD选择器（modRawJson）并重算 */
-  const handleModChange = (v: string) => {
-    setMods(v);
-    const nextRaw = buildModRawJson(v);
-    setModRaw(nextRaw);
-    if (v !== "LZ" && v !== "TB") void calculateModStats(nextRaw);
-  };
-
-  /** 重算：数值以 MOD选择器（RefMod[]）为准，不再用 MOD组字符串 */
-  const calculateModStats = async (modsRawOverride?: RefMod[]) => {
-    if (!map) return;
-    const seq = ++calcSeq.current;
-    setCalcBusy(true);
-    const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
-      beatmap: { id: map.beatmapId, beatmapsetId: map.beatmapsetId },
-      mods: modsRawOverride ?? modRaw,
-    });
-    if (seq !== calcSeq.current) return;
-    setCalcBusy(false);
-    if (res.ok) {
-      const s = res.data.modStats;
-      setValues({
-        star: fmt(s.starRating, 2),
-        ar: fmt(s.ar, 2),
-        cs: fmt(s.cs, 2),
-        od: fmt(s.od, 2),
-        hp: fmt(s.hp, 2),
-        bpm: fmt(s.bpm, 2),
-        length: fmt(s.totalLength, 0),
-        maxCombo: fmt(s.maxCombo, 0),
-      });
-    }
-  };
+  const [mapType, setMapType] = useState<MapType>("normal");
+  const getBeatmap = useCallback(
+    () => (map ? { id: map.beatmapId, beatmapsetId: map.beatmapsetId } : null),
+    [map],
+  );
+  const {
+    stats: values,
+    setStats: setFormStatField,
+    baseStats: baseValues,
+    calcBusy,
+    modGroup: mods,
+    setModGroup: setMods,
+    modPosition,
+    setModPosition,
+    modRaw,
+    setModRaw,
+    init: initStats,
+    calculateModStats,
+    applyModGroup,
+    applyModsRaw,
+  } = useMapStatsForm(getBeatmap);
 
   useEffect(() => {
     if (!map) return;
-    const initial = {
-      star: fmt(map.starRating, 2),
-      ar: fmt(map.ar, 2),
-      cs: fmt(map.cs, 2),
-      od: fmt(map.od, 2),
-      hp: fmt(map.hp, 2),
-      bpm: fmt(map.bpm, 2),
-      length: fmt(map.totalLength, 0),
-      maxCombo: fmt(map.maxCombo, 0),
-    };
-    setValues(initial);
-    setBaseValues(initial);
+    initStats(map);
     setSeason(map.season ?? "");
     setCategory(map.category ?? "");
     setMods(modBase(map));
@@ -304,21 +262,11 @@ export function AdjustStatsDialog({
     setModPosition(map.modPosition != null ? String(map.modPosition) : "");
     setComment(map.comment ?? "");
     setMapType(map.isCustome ? "custom" : map.isOrigin ? "original" : "normal");
-  }, [map]);
+  }, [map, initStats, setMods, setModRaw, setModPosition]);
 
   const save = async () => {
     if (!map) return;
-    const num = (v: string) => (v.trim() === "" ? null : Number(v));
-    const body: Record<string, unknown> = {
-      starRating: num(values.star),
-      ar: num(values.ar),
-      cs: num(values.cs),
-      od: num(values.od),
-      hp: num(values.hp),
-      bpm: num(values.bpm),
-      totalLength: num(values.length),
-      maxCombo: num(values.maxCombo),
-    };
+    const body: Record<string, unknown> = statFormValues(values, null);
     // 赛季/阶段/MOD/MOD 位仅当发生变化时才提交，避免覆盖自定义 MOD 配置
     if (season !== (map.season ?? "")) body.season = season || null;
     if (category !== (map.category ?? "")) body.category = category || null;
@@ -352,107 +300,25 @@ export function AdjustStatsDialog({
           <DialogTitle>调整参数</DialogTitle>
           <DialogDescription>{map ? `${map.title} - ${map.version}` : ""}</DialogDescription>
         </DialogHeader>
-        {/* 赛季 / 阶段 / 类型：与添加选图一致，一行三个 */}
-        <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-3">
-          <div className="grid min-w-0 gap-1.5">
-            <Label>赛季</Label>
-            <Select value={season} onValueChange={setSeason}>
-              <SelectTrigger>
-                <SelectValue placeholder="选择赛季" />
-              </SelectTrigger>
-              <SelectContent>
-                {seasonOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid min-w-0 gap-1.5">
-            <Label>阶段</Label>
-            <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger>
-                <SelectValue placeholder="选择阶段" />
-              </SelectTrigger>
-              <SelectContent>
-                {CATEGORY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid min-w-0 gap-1.5">
-            <Label>类型</Label>
-            <Select
-              value={mapType}
-              onValueChange={(v) => setMapType(v as "normal" | "original" | "custom")}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="normal">普通谱面</SelectItem>
-                <SelectItem value="original">原创图</SelectItem>
-                <SelectItem value="custom">定制图</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        {/* MOD组 + MOD位 + MOD选择器：与添加选图一致 */}
-        <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5">
-            <Label>MOD组</Label>
-            <ModToggle value={mods} onChange={handleModChange} />
-          </div>
-          <div className="grid min-w-0 gap-1.5">
-            <Label>MOD位</Label>
-            <ModPositionPicker value={modPosition} onChange={setModPosition} />
-          </div>
-        </div>
-        <div className="grid min-w-0 gap-1.5">
-          <Label>MOD选择器</Label>
-          <ModPicker
-            value={modRaw}
-            onChange={(next) => {
-              setModRaw(next);
-              void calculateModStats(next);
-            }}
-          />
-        </div>
-        <div className="grid min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
-          {(["cs", "ar", "od", "hp", "length", "maxCombo", "bpm", "star"] as const).map((key) => {
-            const field = STAT_FIELDS.find((f) => f.key === key)!;
-            return (
-              <label
-                key={key}
-                className="block min-w-0 rounded-lg bg-(--pc-border)/40 px-2 py-1.5"
-              >
-                <span className="flex items-center justify-between gap-1 text-left text-[10px] leading-none text-(--pc-faint)">
-                  {field.label}
-                  {baseValues[key] && baseValues[key] !== values[key] && (
-                    <span className="shrink-0 font-bold text-pc-primary">
-                      {baseValues[key]} → {values[key] || "-"}
-                    </span>
-                  )}
-                </span>
-                <input
-                  aria-label={field.label}
-                  type="number"
-                  step="any"
-                  value={values[key]}
-                  onChange={(e) => setValues((s) => ({ ...s, [key]: e.target.value }))}
-                  className={cn(
-                    "mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none",
-                    baseValues[key] && baseValues[key] !== values[key] && "text-pc-primary",
-                  )}
-                />
-              </label>
-            );
-          })}
-        </div>
+        {/* 赛季 / 阶段 / 类型 + MOD 与数值：与添加选图共用同一套字段 */}
+        <MapFormFields
+          seasonOptions={seasonOptions}
+          season={season}
+          onSeason={setSeason}
+          category={category}
+          onCategory={setCategory}
+          mapType={mapType}
+          onMapType={setMapType}
+          modGroup={mods}
+          onModGroup={applyModGroup}
+          modPosition={modPosition}
+          onModPosition={setModPosition}
+          modRaw={modRaw}
+          onModRaw={applyModsRaw}
+          stats={values}
+          baseStats={baseValues}
+          onStatChange={(key, value) => setFormStatField((s) => ({ ...s, [key]: value }))}
+        />
         <div className="grid gap-1.5">
           <Label>备注</Label>
           <Textarea

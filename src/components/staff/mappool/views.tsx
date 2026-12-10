@@ -20,13 +20,15 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
+import { MOD_COLORS, modBase, modFg, modTextOnPaper } from "@/lib/mods";
 import ModChips from "./ModChips";
 import { CATEGORY_LABEL, seasonLabel } from "@/lib/types";
 import { cn, fmt, formatDateTime, osuAvatarUrl } from "@/lib/utils";
 import type { MapComment, MapSelection, Settings } from "@/lib/types";
 import { fmtLength, osuMapUrl, sayobotUrl, starColor } from "./helpers";
 import { ModStatCard, groupStats } from "./stats";
+import { MapInfo, MapStatsGrid, ModGroupHeader } from "./MapDetailParts";
+import { mapStatCells } from "./mapStatCells";
 
 /** 表格 / 卡片视图共用的操作回调 */
 export interface MapViewActions {
@@ -121,15 +123,7 @@ export const MapTableView = memo(function MapTableView({
           <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
             {/* 分组标题：MOD 徽章 + 数量 + 右侧悬浮统计（和卡片视图一致） */}
             <div className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <div className="flex items-center gap-3">
-                <span
-                  className="rounded-lg px-2.5 py-1 text-sm font-bold shadow-[2px_2px_0px_rgba(0,0,0,0.1)]"
-                  style={modBadgeStyle(modColor)}
-                >
-                  {MOD_DISPLAY[g.mod] ?? g.mod}
-                </span>
-                <span className="text-xs text-(--pc-slate)">{g.items.length} 张图</span>
-              </div>
+              <ModGroupHeader mod={g.mod} count={g.items.length} />
               {(() => {
                 const s = groupStats(g.items);
                 return (
@@ -383,40 +377,6 @@ export const MapTableView = memo(function MapTableView({
   );
 });
 
-function statCell({
-  label,
-  value,
-  color,
-  bold = false,
-  tint,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-  bold?: boolean;
-  /** mod 主色：数据格底色 = 该色 10% 透明度（无 tint 时退回纸色） */
-  tint?: string;
-}) {
-  return (
-    <div
-      className="rounded-lg bg-(--pc-paper) px-2 py-1.5"
-      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
-    >
-      <p
-        className={cn("text-left text-[10px] leading-none text-(--pc-faint)", bold && "font-bold")}
-      >
-        {label}
-      </p>
-      <p
-        className="mt-1 truncate text-right font-sans text-sm font-bold leading-none"
-        style={{ color: color ?? "var(--pc-ink)" }}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
 /** 卡片视图（按 MOD 分组） */
 export const MapCardView = memo(function MapCardView({
   groups,
@@ -442,15 +402,11 @@ export const MapCardView = memo(function MapCardView({
       {groups.map((g) => (
         <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
           <div className="mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <div className="flex items-center gap-3">
-              <span
-                className="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-                style={modBadgeStyle(MOD_COLORS[g.mod])}
-              >
-                {MOD_DISPLAY[g.mod] ?? g.mod}
-              </span>
-              <span className="text-xs text-(--pc-slate)">{g.items.length} 张图</span>
-            </div>
+            <ModGroupHeader
+              mod={g.mod}
+              count={g.items.length}
+              badgeClassName="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
+            />
             {(() => {
               const s = groupStats(g.items);
               return (
@@ -643,39 +599,13 @@ export const MapCardView = memo(function MapCardView({
                       </div>
 
                       {/* Title */}
-                      <p className="mt-2 line-clamp-2 font-bold text-(--pc-ink)">
-                        {[m.artist_unicode || m.artist, m.title_unicode || m.title]
-                          .filter(Boolean)
-                          .join(" - ") || "未知曲目"}
-                      </p>
-                      <p className="text-xs text-(--pc-faint)">
-                        [{m.version}] by {m.creator ?? "-"}
-                      </p>
+                      <MapInfo map={m} />
 
                       {/* Stats */}
-                      <div className="mt-3 grid grid-cols-4 gap-1.5">
-                        {statCell({ label: "CS", value: fmt(m.cs), bold: true, tint: modColor })}
-                        {statCell({ label: "AR", value: fmt(m.ar), bold: true, tint: modColor })}
-                        {statCell({ label: "OD", value: fmt(m.od), bold: true, tint: modColor })}
-                        {statCell({ label: "HP", value: fmt(m.hp), bold: true, tint: modColor })}
-                        {statCell({
-                          label: "时长",
-                          value: fmtLength(m.totalLength),
-                          tint: modColor,
-                        })}
-                        {statCell({
-                          label: "MaxCombo",
-                          value: m.maxCombo != null ? String(m.maxCombo) : "-",
-                          tint: modColor,
-                        })}
-                        {statCell({ label: "BPM", value: fmt(m.bpm), tint: modColor })}
-                        {statCell({
-                          label: "★",
-                          value: fmt(m.starRating),
-                          color: starColor(m.starRating),
-                          tint: modColor,
-                        })}
-                      </div>
+                      <MapStatsGrid
+                        className="mt-3 grid-cols-4 gap-1.5"
+                        cells={mapStatCells(m, { bold: true, modColor })}
+                      />
 
                       {/* Nominator */}
                       <div className="mt-3 flex items-center gap-2">

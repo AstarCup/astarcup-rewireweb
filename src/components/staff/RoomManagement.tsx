@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { ChevronsUpDown } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
-import { formatWallClock } from "@/lib/utils";
+import { formatWallClock, mapLimit } from "@/lib/utils";
 import { SectionTitle, SectionHeader } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { Badge } from "@/components/ui/badge";
@@ -34,20 +34,14 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useCrudDelete } from "@/hooks/useCrudDelete";
+import { useObjectState } from "@/hooks/useObjectState";
+import { useSeasonFilter } from "@/hooks/useSeasonFilter";
 import type { MatchRoom } from "@/lib/types";
-import { useCurrentSeason, useSeasonOptions } from "@/lib/seasons";
 import SeasonSelect from "@/components/staff/SeasonSelect";
-import { stageLabelOf } from "@/lib/rooms";
+import { stageLabelOf, STAGE_OPTIONS } from "@/lib/rooms";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 
 const EMPTY_FORM = {
   room_name: "",
@@ -68,62 +62,40 @@ const AFTERNOON_TIMES = Array.from({ length: (22 - 13) * 2 + 1 }, (_, i) => {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 });
 
-const ROUND_OPTIONS: { value: string; label: string }[] = [
-  { value: "1", label: "QUA" },
-  { value: "2", label: "RO16" },
-  { value: "3", label: "QF" },
-  { value: "4", label: "SF" },
-  { value: "5", label: "F" },
-  { value: "6", label: "GF" },
-];
-
-const STAGE_LABEL: Record<string, string> = {
-  "1": "QUA",
-  "2": "RO16",
-  "3": "QF",
-  "4": "SF",
-  "5": "F",
-  "6": "GF",
-};
+/** 阶段编号 / 标签统一由 lib/rooms 的阶段表派生 */
+const ROUND_OPTIONS = STAGE_OPTIONS.map((o, i) => ({ value: String(i + 1), label: o.label }));
+const STAGE_LABEL: Record<string, string> = Object.fromEntries(
+  ROUND_OPTIONS.map((o) => [o.value, o.label]),
+);
 
 const ALL_TIMES = [...MORNING_TIMES, ...AFTERNOON_TIMES];
 
-/** 小并发映射：批量请求既不要串行慢，也不要一次打 25/50 个 */
-async function mapLimit<T>(
-  items: T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<void>,
-): Promise<void> {
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      await fn(items[index], index);
-    }
-  });
-  await Promise.all(workers);
-}
-
 export default function RoomManagement() {
   const { data, loading, error, load } = useFetch<MatchRoom[]>(() => api.get("/api/rooms"));
-  const currentSeason = useCurrentSeason();
-  const [seasonFilter, setSeasonFilter] = useState<string | null>(null);
+  const {
+    season,
+    setSeason,
+    options: seasonOptions,
+    filtered: rooms,
+    current: currentSeason,
+    all,
+  } = useSeasonFilter(data, (r) => r.season);
   // 默认只看当前赛季；选「全部赛季」时展示所有房间
-  const activeSeason = seasonFilter ?? currentSeason;
-  const seasonOptions = useSeasonOptions((data ?? []).map((r) => r.season));
-  const rooms = useMemo(
-    () =>
-      (data ?? []).filter(
-        (r) => activeSeason === "all" || (r.season ?? "").toLowerCase() === activeSeason,
-      ),
-    [data, activeSeason],
-  );
+  const [seasonPicked, setSeasonPicked] = useState(false);
+  useEffect(() => {
+    if (!seasonPicked && currentSeason) setSeason(currentSeason);
+  }, [currentSeason, seasonPicked, setSeason]);
+  const activeSeason = season === all ? "all" : season;
+  const onSeasonChange = (v: string) => {
+    setSeasonPicked(true);
+    setSeason(v === "all" ? all : v);
+  };
   const [newRoomSeason, setNewRoomSeason] = useState("");
   const [batchSeason, setBatchSeason] = useState("");
   const [seasonBusy, setSeasonBusy] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm, setFormField] = useObjectState(EMPTY_FORM);
   const [dateObj, setDateObj] = useState<Date | undefined>(undefined);
   const [dateOpen, setDateOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
@@ -135,14 +107,21 @@ export default function RoomManagement() {
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchTotal, setBatchTotal] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<MatchRoom | null>(null);
-  const [delBusy, setDelBusy] = useState(false);
+  const { busy: delBusy, remove: removeRoom } = useCrudDelete({
+    endpoint: (id) => `/api/rooms/${id}`,
+    okTitle: "房间已删除",
+    failTitle: "删除失败",
+    onDeleted: () => {
+      void load();
+    },
+  });
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleteIds, setDeleteIds] = useState<Set<number>>(new Set());
   const [batchDelBusy, setBatchDelBusy] = useState(false);
   const [batchDelProgress, setBatchDelProgress] = useState(0);
 
   const setField = (k: keyof typeof EMPTY_FORM) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+    setFormField(k)(e.target.value);
 
   const statusVariant = (s: string) =>
     s === "full" ? "primary" : s === "closed" ? "outline" : "teal";
@@ -178,20 +157,6 @@ export default function RoomManagement() {
       void load();
     } else {
       toast({ variant: "destructive", title: "创建失败" });
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDelBusy(true);
-    const res = await api.delete(`/api/rooms/${deleteTarget.id}`);
-    setDelBusy(false);
-    setDeleteTarget(null);
-    if (res.ok) {
-      toast({ title: "房间已删除" });
-      void load();
-    } else {
-      toast({ variant: "destructive", title: "删除失败" });
     }
   };
 
@@ -335,7 +300,7 @@ export default function RoomManagement() {
         <div className="flex items-center gap-2">
           <SeasonSelect
             value={activeSeason}
-            onChange={(v) => setSeasonFilter(v)}
+            onChange={onSeasonChange}
             options={seasonOptions}
             includeAll
             className="w-36"
@@ -685,9 +650,9 @@ export default function RoomManagement() {
       </SectionHeader>
 
       {rooms.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--pc-faint)">
+        <EmptyHint>
           {activeSeason === "all" ? "还没有房间。" : "当前赛季还没有房间。"}
-        </p>
+        </EmptyHint>
       ) : (
         <PaperTable minWidth={900}>
           <Thead>
@@ -745,30 +710,16 @@ export default function RoomManagement() {
                       <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(room)}>
                         删除
                       </Button>
-                      <AlertDialog
+                      <ConfirmDeleteDialog
                         open={deleteTarget?.id === room.id}
                         onOpenChange={(o) => !o && setDeleteTarget(null)}
-                      >
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>删除房间</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              确定要删除「{room.roomName}
-                              」吗？此操作不可撤销，房间下的赛程、比分、对战与人员安排会一并删除。
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>取消</AlertDialogCancel>
-                            <AlertDialogAction
-                              variant="destructive"
-                              onClick={confirmDelete}
-                              disabled={delBusy}
-                            >
-                              {delBusy ? "删除中…" : "确认删除"}
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                        title="删除房间"
+                        description={`确定要删除「${room.roomName}」吗？此操作不可撤销，房间下的赛程、比分、对战与人员安排会一并删除。`}
+                        busy={delBusy !== null}
+                        onConfirm={() => {
+                          void removeRoom(room.id).then(() => setDeleteTarget(null));
+                        }}
+                      />
                     </td>
                   </tr>
                 );

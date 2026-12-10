@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, Radio, Trash2 } from "lucide-react";
 import { downloadBlob } from "@/lib/api";
 import { hub, invokeHub, type EventLogEntry } from "@/lib/ref";
+import { fileTimestamp, formatClock } from "@/lib/utils";
 import { useConfirm } from "@/hooks/use-confirm";
 import { Badge } from "@/components/ui/badge";
 import { BusyButton } from "@/components/ui/busy-button";
@@ -60,7 +61,7 @@ export default function EventsPanel({ events, onClear }: EventsPanelProps) {
       count: events.length,
       events: events.map((e) => ({ at: e.at.toISOString(), name: e.name, data: e.data })),
     };
-    const ts = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+    const ts = fileTimestamp();
     downloadBlob(
       new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
       `ref-events-${ts}.json`,
@@ -112,7 +113,7 @@ export default function EventsPanel({ events, onClear }: EventsPanelProps) {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-(--pc-ink)">{ev.name}</span>
                   <span className="font-mono text-[10px] text-(--pc-faint)">
-                    {ev.at.toLocaleTimeString("zh-CN", { hour12: false })}
+                    {formatClock(ev.at)}
                   </span>
                 </div>
                 <div className="mt-1">

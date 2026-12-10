@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useFetch } from "@/hooks/useFetch";
+import { useObjectState } from "@/hooks/useObjectState";
+import { useSeasonFilter } from "@/hooks/useSeasonFilter";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { api, qs } from "@/lib/api";
 import { SectionTitle, SectionHeader } from "@/components/paper/paper";
@@ -26,40 +28,31 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { statusLabel, statusVariant, SCHEDULE_STATUS_META } from "@/lib/status";
+import { useSeasonOptions } from "@/lib/seasons";
+import { wallClockParts } from "@/lib/utils";
 import type { MatchRoom, MatchSchedule, PlayerStub } from "@/lib/types";
-import { useCurrentSeason, useSeasonOptions } from "@/lib/seasons";
 import SeasonSelect from "@/components/staff/SeasonSelect";
+import { PlayerSelect } from "@/components/staff/PlayerSelect";
+import { twoPlayersReady } from "@/components/staff/playerUtils";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 
-const STATUS_META: Record<
-  string,
-  { label: string; variant: "primary" | "teal" | "yellow" | "blue" | "outline" }
-> = {
-  pending: { label: "待确认", variant: "yellow" },
-  confirmed: { label: "已确认", variant: "teal" },
-  completed: { label: "已完成", variant: "blue" },
-  cancelled: { label: "已取消", variant: "outline" },
-};
+const STATUS_OPTIONS = Object.entries(SCHEDULE_STATUS_META).map(([value, meta]) => ({
+  value,
+  label: meta.label,
+}));
 
-function statusVariant(s: string): "primary" | "teal" | "yellow" | "blue" | "outline" {
-  return STATUS_META[s]?.variant ?? "outline";
-}
-
-function statusLabel(s: string): string {
-  return STATUS_META[s]?.label ?? s;
-}
-
-/** 后端把本地墙钟时间按 UTC 序列化（+00:00），直接取墙钟部分显示 */
+/** 后端把本地墙钟时间按 UTC 序列化（+00:00），按 +8 墙钟取原始组件展示 */
 function wallClock(iso?: string | null): string {
-  if (!iso) return "—";
-  const naive = iso.replace(/Z$/, "").replace(/[+-]\d{2}:\d{2}$/, "");
-  const [datePart, timePart = ""] = naive.split("T");
-  return timePart ? `${datePart} ${timePart.slice(0, 5)}` : datePart;
+  const p = wallClockParts(iso);
+  if (!p) return "—";
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
 /** 赛程所属赛季：自身没有时跟随房间 */
 const seasonOfSchedule = (s: MatchSchedule) => (s.season ?? s.room?.season ?? "").toLowerCase();
 
-interface EditForm {
+type EditForm = {
   red: string;
   blue: string;
   season: string;
@@ -67,7 +60,7 @@ interface EditForm {
   stream: string;
   replay: string;
   status: string;
-}
+};
 
 const EMPTY_EDIT: EditForm = {
   red: "",
@@ -85,22 +78,39 @@ export default function MatchScheduleManagement() {
   const players = useFetch<PlayerStub[]>(() =>
     api.get("/api/players" + qs({ status: "approved" })),
   );
-  const currentSeason = useCurrentSeason();
-  const [seasonFilter, setSeasonFilter] = useState<string | null>(null);
-  const activeSeason = seasonFilter ?? currentSeason;
-  const seasonOptions = useSeasonOptions([
-    ...(data ?? []).map((s) => s.season ?? s.room?.season),
-    ...(rooms.data ?? []).map((r) => r.season),
-  ]);
-
-  /** 列表按赛季过滤（赛程自身没标赛季时用房间的赛季兜底），晚的在前 */
+  const {
+    season,
+    setSeason,
+    options,
+    filtered: seasonSchedules,
+    current: currentSeason,
+    all,
+  } = useSeasonFilter(data, seasonOfSchedule);
+  // 赛季过滤后仍按房间比赛时间倒序（晚的在前）
   const schedules = useMemo(
     () =>
-      (data ?? [])
-        .filter((s) => activeSeason === "all" || seasonOfSchedule(s) === activeSeason)
-        .sort((a, b) => (b.room?.matchTime ?? "").localeCompare(a.room?.matchTime ?? "")),
-    [data, activeSeason],
+      [...seasonSchedules].sort((a, b) =>
+        (b.room?.matchTime ?? "").localeCompare(a.room?.matchTime ?? ""),
+      ),
+    [seasonSchedules],
   );
+  // 原有行为：默认跟随当前赛季，手动切换后保留用户选择
+  const [seasonPicked, setSeasonPicked] = useState(false);
+  useEffect(() => {
+    if (!seasonPicked && currentSeason) setSeason(currentSeason);
+  }, [currentSeason, seasonPicked, setSeason]);
+  const activeSeason = season === all ? "all" : season;
+  const onSeasonChange = (v: string) => {
+    setSeasonPicked(true);
+    setSeason(v === "all" ? all : v);
+  };
+  // 选项仍合并房间赛季（房间可能还没有赛程）
+  const roomSeasonOptions = useSeasonOptions((rooms.data ?? []).map((r) => r.season));
+  const seasonOptions = useMemo(() => {
+    const byValue = new Map(options.map((o) => [o.value, o]));
+    for (const o of roomSeasonOptions) if (!byValue.has(o.value)) byValue.set(o.value, o);
+    return Array.from(byValue.values());
+  }, [options, roomSeasonOptions]);
 
   /** 创建赛程时只列出当前筛选赛季的房间 */
   const roomChoices = useMemo(() => {
@@ -116,13 +126,14 @@ export default function MatchScheduleManagement() {
   const [createBusy, setCreateBusy] = useState(false);
 
   const [editTarget, setEditTarget] = useState<MatchSchedule | null>(null);
-  const [editForm, setEditForm] = useState<EditForm>(EMPTY_EDIT);
+  const [editForm, setEditForm, setEditField] = useObjectState<EditForm>(EMPTY_EDIT);
+  const setEdit = (k: keyof EditForm, v: string) => setEditField(k)(v);
   const [saving, setSaving] = useState(false);
 
   const playerList = players.data ?? [];
 
   const create = async () => {
-    if (!roomId || !r1 || !r2 || r1 === r2) {
+    if (!roomId || !twoPlayersReady(r1, r2)) {
       toast({ title: "请选择房间与两名不同选手" });
       return;
     }
@@ -163,8 +174,6 @@ export default function MatchScheduleManagement() {
     });
   };
 
-  const setEdit = (k: keyof EditForm, v: string) => setEditForm((f) => ({ ...f, [k]: v }));
-
   const saveEdit = async () => {
     if (!editTarget) return;
     setSaving(true);
@@ -204,7 +213,7 @@ export default function MatchScheduleManagement() {
         <div className="flex items-center gap-2">
           <SeasonSelect
             value={activeSeason}
-            onChange={(v) => setSeasonFilter(v)}
+            onChange={onSeasonChange}
             options={seasonOptions}
             includeAll
             className="w-36"
@@ -235,36 +244,15 @@ export default function MatchScheduleManagement() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-1.5">
-                  <Label>选手一（红方）</Label>
-                  <Select value={r1} onValueChange={setR1}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="选择选手一" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {playerList.map((p) => (
-                        <SelectItem key={p.osuId} value={p.osuId}>
-                          {p.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>选手二（蓝方）</Label>
-                  <Select value={r2} onValueChange={setR2}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="选择选手二" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {playerList.map((p) => (
-                        <SelectItem key={p.osuId} value={p.osuId}>
-                          {p.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <PlayerSelect
+                  players={playerList}
+                  value1={r1}
+                  onChange1={setR1}
+                  value2={r2}
+                  onChange2={setR2}
+                  label1="选手一（红方）"
+                  label2="选手二（蓝方）"
+                />
               </div>
               <DialogFooter>
                 <DialogClose asChild>
@@ -280,9 +268,9 @@ export default function MatchScheduleManagement() {
       </SectionHeader>
 
       {schedules.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--pc-faint)">
+        <EmptyHint>
           {activeSeason === "all" ? "还没有赛程。" : "当前赛季还没有赛程。"}
-        </p>
+        </EmptyHint>
       ) : (
         <PaperTable minWidth={980}>
           <Thead>
@@ -341,7 +329,9 @@ export default function MatchScheduleManagement() {
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Badge variant={statusVariant(s.status)}>{statusLabel(s.status)}</Badge>
+                      <Badge variant={statusVariant("schedule", s.status)}>
+                        {statusLabel("schedule", s.status)}
+                      </Badge>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <Button variant="outline" size="sm" onClick={() => openEdit(s)}>
@@ -444,10 +434,11 @@ export default function MatchScheduleManagement() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pending">待确认</SelectItem>
-                  <SelectItem value="confirmed">已确认</SelectItem>
-                  <SelectItem value="completed">已完成</SelectItem>
-                  <SelectItem value="cancelled">已取消</SelectItem>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

@@ -28,6 +28,8 @@ const DrawerOverlay = React.forwardRef<
 ));
 DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 
+// 与 dialog.tsx 移动端抽屉内容结构不同（后者有桌面 class 过滤 + data-vaul-no-drag 滚动区），
+// 因此不共用 base；原因详见 dialog.tsx 的 DialogContent 注释。
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>

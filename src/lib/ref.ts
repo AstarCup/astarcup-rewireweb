@@ -5,8 +5,11 @@
  * - `invokeHub` 经后端 SignalR 代理执行命令；
  * - `createRoomState` / `applyHubEvent` / `mergeUser` 维护房间状态（事件语义照 apl-ref models.js）。
  */
-import { api, type ApiResult } from "@/lib/api";
-import type { DisplayScore } from "@/lib/types";
+import { api, qs, type ApiResult } from "@/lib/api";
+import type { DisplayScore, RawMod } from "@/lib/types";
+import { site } from "@/lib/site";
+import { formatMods, modSettingEntries } from "@/lib/mods";
+import type { AuthUrlResponse } from "@/hooks/use-osu-auth";
 
 // ============ 类型 ============
 
@@ -16,10 +19,8 @@ export type RefConnectionState = "connected" | "connecting" | "disconnected";
 export type RefUserStatus =
   "referee" | "idle" | "ready" | "playing" | "finished_play" | "spectating" | null;
 
-export interface RefMod {
-  acronym: string;
-  settings?: Record<string, unknown>;
-}
+/** RefMod 与 MapSelection.modRawJson 的 RawMod 完全同形，共用单一定义 */
+export type RefMod = RawMod;
 
 /** 图池项保持 osu! API 的 snake_case 原始结构 */
 export interface RefPlaylistItem {
@@ -297,7 +298,7 @@ export async function invokeHub<T = unknown>(cmd: HubCommand): Promise<ApiResult
 
 export const refApi = {
   getBindStatus: () => api.get<RefBindStatus>("/api/ref/bind/status"),
-  getBindUrl: () => api.get<{ authUrl: string }>("/api/ref/bind/url"),
+  getBindUrl: () => api.get<AuthUrlResponse>("/api/ref/bind/url"),
   clearBind: () => api.post<{ bound: boolean }>("/api/ref/bind/clear"),
   connect: () => api.post<RefStatus>("/api/ref/connect"),
   getStatus: () => api.get<RefStatus>("/api/ref/status"),
@@ -311,9 +312,7 @@ export const refApi = {
       .then(unwrapMessage),
   getChatMessages: (channelId: number, after?: number) =>
     api
-      .get<{ messages: OsuChatMessage[] }>(
-        `/api/ref/chat/messages?channelId=${channelId}${after != null ? `&after=${after}` : ""}`,
-      )
+      .get<{ messages: OsuChatMessage[] }>(`/api/ref/chat/messages${qs({ channelId, after })}`)
       .then(unwrapMessages),
   user: (lookup: number | string) => api.get<OsuUserLite>(`/api/ref/user/${lookup}`),
   beatmap: (beatmapId: number) => api.get<OsuBeatmap>(`/api/ref/beatmap/${beatmapId}`),
@@ -327,23 +326,20 @@ export const refApi = {
 
 // —— 后端信封（{ messages } / { message } / { scores }）→ 扁平结构 ——
 
-function unwrapMessages(
-  res: ApiResult<{ messages: OsuChatMessage[] }>,
-): ApiResult<OsuChatMessage[]> {
-  return res.ok ? { ok: true, data: res.data.messages ?? [], message: res.message } : res;
-}
-
-function unwrapMessage(res: ApiResult<{ message: OsuChatMessage }>): ApiResult<OsuChatMessage> {
-  return res.ok ? { ok: true, data: res.data.message, message: res.message } : res;
-}
-
-function unwrapScores(
-  res: ApiResult<DisplayScore[] | { scores?: DisplayScore[] }>,
-): ApiResult<DisplayScore[]> {
+/** 后端信封 → 扁平结构（{ messages } / { message } / { scores } 共用） */
+function unwrap<T>(res: ApiResult<unknown>, pick: (data: unknown) => T): ApiResult<T> {
   if (!res.ok) return res;
-  const list = Array.isArray(res.data) ? res.data : (res.data?.scores ?? []);
-  return { ok: true, data: list, message: res.message };
+  return { ok: true, data: pick(res.data), message: res.message };
 }
+
+const unwrapMessages = (res: ApiResult<{ messages: OsuChatMessage[] }>) =>
+  unwrap(res, (d) => (d as { messages?: OsuChatMessage[] } | null)?.messages ?? []);
+
+const unwrapMessage = (res: ApiResult<{ message: OsuChatMessage }>) =>
+  unwrap(res, (d) => (d as { message: OsuChatMessage } | null)?.message as OsuChatMessage);
+
+const unwrapScores = (res: ApiResult<DisplayScore[] | { scores?: DisplayScore[] }>) =>
+  unwrap(res, (d) => (Array.isArray(d) ? d : ((d as { scores?: DisplayScore[] } | null)?.scores ?? [])));
 
 /** 订阅 SSE（hub 事件 + 连接状态），返回取消函数 */
 export function subscribeRefEvents(handlers: {
@@ -648,7 +644,7 @@ export function slotCountError(n: number): string | null {
 }
 
 export function roomLink(roomId: number): string {
-  return `https://osu.ppy.sh/multiplayer/rooms/${roomId}`;
+  return site.urls.osuMultiplayerRoom(roomId);
 }
 
 export function displayName(user: OsuUserLite | null | undefined, id: number): string {
@@ -656,7 +652,7 @@ export function displayName(user: OsuUserLite | null | undefined, id: number): s
 }
 
 export function modsText(mods: RefMod[] | undefined | null): string {
-  return (mods ?? []).map((m) => m.acronym).join(" ");
+  return formatMods(mods, "acronyms");
 }
 
 export function hasModSettings(m: RefMod): boolean {
@@ -664,10 +660,7 @@ export function hasModSettings(m: RefMod): boolean {
 }
 
 export function modSettingsText(m: RefMod): string {
-  if (!hasModSettings(m)) return "";
-  return Object.entries(m.settings ?? {})
-    .map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`)
-    .join(" ");
+  return hasModSettings(m) ? modSettingEntries(m) : "";
 }
 
 // ============ !mp mods 解析（照 apl-ref index.js 的 handleModChange） ============
@@ -676,11 +669,12 @@ export function modSettingsText(m: RefMod): string {
  * Freemod / Freestyle 可选 mod（对应 lazer 的 ValidForMultiplayerAsFreeMod）。
  * apl-ref 从 mods.json 读；这里取各规则集通用的手动可选 mod 集合。
  */
+const FREE_MODS = ["EZ", "HD", "HR", "DT", "HT", "FL", "SO", "NF"];
 const FREE_MOD_ACRONYMS: Record<number, string[]> = {
-  0: ["EZ", "HD", "HR", "DT", "HT", "FL", "SO", "NF"],
-  1: ["EZ", "HD", "HR", "DT", "HT", "FL", "SO", "NF"],
-  2: ["EZ", "HD", "HR", "DT", "HT", "FL", "SO", "NF"],
-  3: ["EZ", "HD", "HR", "DT", "HT", "FL", "SO", "NF"],
+  0: FREE_MODS,
+  1: FREE_MODS,
+  2: FREE_MODS,
+  3: FREE_MODS,
 };
 
 /** 互斥 mod（用于把 allowed_mods 里和 required_mods 冲突的项剔掉） */
@@ -866,7 +860,7 @@ export function getBeatmapCached(beatmapId: number): Promise<OsuBeatmap | null> 
   return p;
 }
 
-/** 解析「用户名 / ID / #ID」→ 用户 ID（找不到返回 null） */
+/** 解析「用户名 / ID / #ID」→ 用户 ID（找不到返回 null）；裁判侧共用的唯一导出解析器 */
 export async function resolveUserId(nameOrId: string): Promise<number | null> {
   // 照 apl-ref 的 ircStyleUsername：`#123456` 直接当 osu! ID
   const t = nameOrId.trim().replace(/^#/, "");

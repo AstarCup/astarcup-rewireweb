@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import { EMOJI_PACKS } from "@/lib/emoji-data";
+import { emojiToken } from "@/lib/emoji";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -64,7 +65,7 @@ export default function EmojiPicker({ open, onOpenChange, onPick }: EmojiPickerP
               <button
                 key={emoji.token}
                 type="button"
-                title={`:${emoji.token}:`}
+                title={emojiToken(emoji.token)}
                 onClick={() => {
                   onPick(emoji.token);
                   onOpenChange(false);

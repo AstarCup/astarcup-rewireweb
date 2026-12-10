@@ -8,9 +8,10 @@ import {
 } from "react";
 import { Copy, ExternalLink, Globe, MapPin, SmilePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import UserAvatar from "@/components/UserAvatar";
+import ProfileCard from "@/components/shared/ProfileCard";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   Select,
   SelectTrigger,
@@ -23,12 +24,14 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import RadarChart from "@/components/ui/RadarChart";
 import SeasonBadge from "@/components/SeasonBadge";
 import EmojiPicker from "@/components/emoji/EmojiPicker";
-import { useAsync } from "@/hooks/useFetch";
+import { useAsync, useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
+import { EmptyState } from "@/components/paper/paper";
 import { toast } from "@/hooks/use-toast";
+import { copyText } from "@/lib/notify";
 import { api } from "@/lib/api";
 import { EMOJI_MAP } from "@/lib/emoji-data";
-import { cn, fmtInt } from "@/lib/utils";
+import { cn, fmtInt, fmtRank } from "@/lib/utils";
 import { useApp } from "@/lib/app-context";
 import { site } from "@/lib/site";
 import { seasonOptions as buildSeasonOptions } from "@/lib/types";
@@ -43,24 +46,10 @@ const TABS: { key: FilterKey; label: string }[] = [
   { key: "registered", label: "待审核" },
 ];
 
-function statusBadge(status?: string) {
+/** 未报名不展示徽章；其余状态交给共享 StatusBadge（文案/配色以 lib/status 为准） */
+function RegistrationBadge({ status }: { status?: string | null }) {
   if (!status || status === "not_registered") return null;
-  switch (status) {
-    case "approved":
-      return (
-        <Badge variant="teal" className="border-pc-teal bg-pc-teal text-pc-cream">
-          已审核
-        </Badge>
-      );
-    case "registered":
-      return (
-        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-on-light)">
-          待审核
-        </Badge>
-      );
-    default:
-      return <Badge variant="outline">{status ?? "未知"}</Badge>;
-  }
+  return <StatusBadge domain="registration" status={status} />;
 }
 
 function coverUrl(p: SessionUser): string | null {
@@ -84,28 +73,34 @@ function radarSkills(p: SessionUser) {
   return skills;
 }
 
-async function copyOsuId(osuId: string) {
-  try {
-    await navigator.clipboard.writeText(osuId);
-    toast({ title: "已复制 osuID", description: osuId });
-    return;
-  } catch {
-    // 非安全上下文 / 无剪贴板权限时退回 execCommand
-  }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = osuId;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    if (ok) toast({ title: "已复制 osuID", description: osuId });
-    else toast({ variant: "destructive", title: "复制失败" });
-  } catch {
-    toast({ variant: "destructive", title: "复制失败" });
-  }
+/** g0v0 头像 + 玩家名：卡片与小窗两处共用，仅尺寸不同 */
+function Gv0Identity({ user, size = "sm" }: { user: SessionUser; size?: "sm" | "lg" }) {
+  const small = size === "sm";
+  if (!user.guServerUserId && !user.guServerUsername) return null;
+  return (
+    <>
+      {user.guServerUserId && (
+        <img
+          src={site.urls.g0v0Avatar(user.guServerUserId)}
+          alt=""
+          loading={small ? "lazy" : undefined}
+          className={
+            small
+              ? "h-4 w-4 rounded-full border border-(--pc-border) object-cover"
+              : "h-8 w-8 rounded-full border-2 border-(--pc-border) object-cover"
+          }
+          onError={(e) => {
+            (e.target as HTMLImageElement).style.display = "none";
+          }}
+        />
+      )}
+      <span
+        className={small ? "truncate text-[11px] font-bold text-pc-teal" : "font-bold text-pc-teal"}
+      >
+        {user.guServerUsername || `#${user.guServerUserId}`}
+      </span>
+    </>
+  );
 }
 
 interface PlayerCardProps {
@@ -219,87 +214,45 @@ function PlayerCard({
               }
               onSelect(player);
             }}
-            className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-(--pc-white) text-left shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]"
+            className="block h-full w-full text-left"
           >
-            {/* 封面 + 世界/地区排名 */}
-            <div className="relative h-32 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
-              {cover && (
-                <img
-                  src={cover}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                />
-              )}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/0 to-black/10" />
-              <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-                <span
-                  title="世界排名"
-                  className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
-                >
-                  <Globe className="h-3 w-3" />
-                  {player.globalRank != null ? `#${fmtInt(player.globalRank)}` : "#-"}
-                </span>
-                <span
-                  title="地区排名"
-                  className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
-                >
-                  <MapPin className="h-3 w-3" />
-                  {player.countryRank != null ? `#${fmtInt(player.countryRank)}` : "#-"}
-                </span>
-              </div>
-              {player.registrationStatus && player.registrationStatus !== "not_registered" && (
-                <span className="absolute right-2 top-2">
-                  {statusBadge(player.registrationStatus)}
-                </span>
-              )}
-            </div>
-
-            {/* 头像压在封面右下角，下面是玩家名 */}
-            <div className="relative flex flex-1 flex-col px-3 pb-3 pt-2">
-              <UserAvatar
-                username={player.username}
-                avatarUrl={player.avatarUrl}
-                osuId={player.osuId}
-                className="absolute -top-8 right-3 h-16 w-16 rounded-xl border-4 border-(--pc-white) bg-(--pc-paper) shadow-[2px_2px_0px_rgba(0,0,0,0.08)]"
-                fallbackClassName="bg-pc-yellow/30 text-base font-bold text-(--pc-ink)"
-                uppercase
-              />
-              <div className="min-w-0 pr-20">
-                <p className="truncate text-[15px] font-bold leading-tight text-(--pc-ink)">
-                  {player.username}
-                </p>
-                <p className="mt-1 truncate text-xs text-(--pc-faint)">
-                  {player.country ?? "-"} · {fmtInt(player.pp)}pp
-                </p>
-              </div>
-              {/* g0v0：头像 + 玩家名（未启用 g0v0 比赛时不显示） */}
-              {showGv0 && (
-                <div className="mt-auto flex items-center gap-1.5 pt-2">
-                  {player.guServerUserId || player.guServerUsername ? (
-                    <>
-                      {player.guServerUserId && (
-                        <img
-                          src={site.urls.g0v0Avatar(player.guServerUserId)}
-                          alt=""
-                          loading="lazy"
-                          className="h-4 w-4 rounded-full border border-(--pc-border) object-cover"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).style.display = "none";
-                          }}
-                        />
-                      )}
-                      <span className="truncate text-[11px] font-bold text-pc-teal">
-                        {player.guServerUsername || `#${player.guServerUserId}`}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[11px] text-(--pc-faint)/70">未绑定 g0v0</span>
-                  )}
-                </div>
-              )}
-            </div>
+            <ProfileCard
+              username={player.username}
+              osuId={player.osuId}
+              avatarUrl={player.avatarUrl}
+              coverUrl={cover}
+              subtitle={`${player.country ?? "-"} · ${fmtInt(player.pp)}pp`}
+              coverTopLeft={
+                <>
+                  <span
+                    title="世界排名"
+                    className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
+                  >
+                    <Globe className="h-3 w-3" />
+                    {player.globalRank != null ? fmtRank(player.globalRank) : "#-"}
+                  </span>
+                  <span
+                    title="地区排名"
+                    className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm"
+                  >
+                    <MapPin className="h-3 w-3" />
+                    {player.countryRank != null ? fmtRank(player.countryRank) : "#-"}
+                  </span>
+                </>
+              }
+              coverTopRight={<RegistrationBadge status={player.registrationStatus} />}
+              footer={
+                showGv0 ? (
+                  <div className="mt-auto flex items-center gap-1.5 pt-2">
+                    {player.guServerUserId || player.guServerUsername ? (
+                      <Gv0Identity user={player} />
+                    ) : (
+                      <span className="text-[11px] text-(--pc-faint)/70">未绑定 g0v0</span>
+                    )}
+                  </div>
+                ) : undefined
+              }
+            />
           </button>
 
           {/* 贴在卡片上的表情（绝对定位，0–1 相对坐标） */}
@@ -417,19 +370,16 @@ export default function RegistrationsPage() {
   const [pickerPlayer, setPickerPlayer] = useState<SessionUser | null>(null);
   const [placing, setPlacing] = useState<{ osuId: string; token: string } | null>(null);
 
-  // 贴纸和玩家列表并行拉取，不阻塞卡片渲染
+  // 贴纸和玩家列表并行拉取，不阻塞卡片渲染（useFetch 自动忽略过期响应）
+  const { data: fetchedStickers } = useFetch<PlayerSticker[]>(() =>
+    api.get<PlayerSticker[]>("/api/stickers"),
+  );
   useEffect(() => {
-    let cancelled = false;
-    void api.get<PlayerSticker[]>("/api/stickers").then((res) => {
-      if (cancelled || !res.ok) return;
-      const grouped: Record<string, PlayerSticker[]> = {};
-      for (const s of res.data) (grouped[s.osuId] ??= []).push(s);
-      setStickers(grouped);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (!fetchedStickers) return;
+    const grouped: Record<string, PlayerSticker[]> = {};
+    for (const s of fetchedStickers) (grouped[s.osuId] ??= []).push(s);
+    setStickers(grouped);
+  }, [fetchedStickers]);
 
   // 放置模式按 Esc 取消
   useEffect(() => {
@@ -538,6 +488,7 @@ export default function RegistrationsPage() {
     <div className="bg-(--pc-paper)">
       <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
         <div className="mb-8 flex flex-wrap items-center gap-2">
+          {/* 报名状态筛选：teal 选中态 + 每个 tab 内嵌计数，与 FilterTabs 的 primary/outline 样式不同，保留原按钮 */}
           {TABS.map((t) => (
             <Button
               key={t.key}
@@ -578,9 +529,7 @@ export default function RegistrationsPage() {
         {error && <ErrorBlock message={error} onRetry={() => void loadUsers(isFinished)} />}
 
         {!loadingPlayers && !error && visible.length === 0 && (
-          <div className="rounded-2xl bg-(--pc-white) p-8 text-center shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
-            <p className="font-sans text-sm text-(--pc-faint)">暂无玩家报名</p>
-          </div>
+          <EmptyState label="暂无玩家报名" />
         )}
 
         {!loadingPlayers && !error && visible.length > 0 && (
@@ -635,7 +584,7 @@ export default function RegistrationsPage() {
                   <div className="min-w-0 pb-1">
                     <DialogTitle className="flex flex-wrap items-center gap-2">
                       {selected.username}
-                      {statusBadge(selected.registrationStatus)}
+                      <RegistrationBadge status={selected.registrationStatus} />
                     </DialogTitle>
                     <DialogDescription className="mt-1">
                       {selected.country ?? "未知地区"}
@@ -657,18 +606,18 @@ export default function RegistrationsPage() {
                     <div className="rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-3">
                       <p className="text-xs text-(--pc-faint)">世界排名</p>
                       <p className="mt-1 font-sans text-2xl font-bold text-(--pc-ink)">
-                        {selected.globalRank != null ? `#${fmtInt(selected.globalRank)}` : "-"}
+                        {selected.globalRank != null ? fmtRank(selected.globalRank) : "-"}
                       </p>
                     </div>
                     <div className="rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-3">
                       <p className="text-xs text-(--pc-faint)">地区排名</p>
                       <p className="mt-1 font-sans text-2xl font-bold text-(--pc-ink)">
-                        {selected.countryRank != null ? `#${fmtInt(selected.countryRank)}` : "-"}
+                        {selected.countryRank != null ? fmtRank(selected.countryRank) : "-"}
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void copyOsuId(selected.osuId)}
+                      onClick={() => void copyText(selected.osuId, " osuID")}
                       className="group rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-pc-teal"
                       title="点击复制 osuID"
                     >
@@ -709,19 +658,7 @@ export default function RegistrationsPage() {
                       <p className="text-xs text-(--pc-faint)">g0v0 服务器玩家</p>
                       {selected.guServerUserId || selected.guServerUsername ? (
                         <div className="mt-1 flex items-center gap-2">
-                          {selected.guServerUserId && (
-                            <img
-                              src={site.urls.g0v0Avatar(selected.guServerUserId)}
-                              alt=""
-                              className="h-8 w-8 rounded-full border-2 border-(--pc-border) object-cover"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = "none";
-                              }}
-                            />
-                          )}
-                          <span className="font-bold text-pc-teal">
-                            {selected.guServerUsername || `#${selected.guServerUserId}`}
-                          </span>
+                          <Gv0Identity user={selected} size="lg" />
                         </div>
                       ) : (
                         <p className="mt-1 font-bold text-(--pc-faint)">未绑定</p>

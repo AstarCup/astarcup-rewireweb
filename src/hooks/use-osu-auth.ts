@@ -60,6 +60,8 @@ export function useOAuthCallback({
   /** 覆盖/补充错误码文案 */
   errorText?: Record<string, string>;
 } = {}) {
+  // 结果来自 URL 查询参数而非 ApiResult，notifyResult 不适用；成功/失败 toast 由本 hook 的
+  // 调用点通过 successTitle / errorTitle / errorText 定制，故保留此处直接 toast。
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const bound = params.get("bound");

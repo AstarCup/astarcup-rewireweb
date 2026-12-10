@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DoorOpen, Loader2, PlusSquare } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { hub, invokeHub, slotCountError, type RoomJoinedResponse } from "@/lib/ref";
+import { hub, invokeHub, type RoomJoinedResponse } from "@/lib/ref";
 import { api } from "@/lib/api";
 import { stageLabelOf } from "@/lib/rooms";
 import { useCurrentSeason, useSeasonOptions } from "@/lib/seasons";
@@ -19,13 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-const RULESET_OPTIONS = [
-  { value: "0", label: "osu!（标准）" },
-  { value: "1", label: "taiko（太鼓）" },
-  { value: "2", label: "catch（接水果）" },
-  { value: "3", label: "mania（下落式）" },
-];
+import { MaxParticipantsField } from "@/components/referee/MaxParticipantsField";
+import { RULESET_OPTIONS, validateMaxParticipants } from "@/components/referee/shared";
 
 /** 赛季展示："s1" → "S1" */
 function seasonTag(season: string | null | undefined, fallback: string): string {
@@ -170,19 +165,13 @@ export default function RoomSetup({ onRoomJoined, onSelectMatchup }: RoomSetupPr
       toast({ variant: "destructive", title: "请填写房间名" });
       return;
     }
-    let max_participants = 0;
-    if (!unlimited) {
-      const n = Number(maxParticipants);
-      const err = slotCountError(n);
-      if (err || n === 0) {
-        setSlotsError(err ?? "请输入 2–16 之间的槽位数。");
-        return;
-      }
-      max_participants = n;
-      setSlotsError(null);
-    } else {
-      setSlotsError(null);
+    const parsedSlots = validateMaxParticipants(unlimited, maxParticipants);
+    if (parsedSlots.error) {
+      setSlotsError(parsedSlots.error);
+      return;
     }
+    const max_participants = parsedSlots.value ?? 0;
+    setSlotsError(null);
     setMakeBusy(true);
     const res = await invokeHub<RoomJoinedResponse>(
       hub.makeRoom({ ruleset_id: ruleset, beatmap_id: beatmap, name, max_participants }),
@@ -315,31 +304,14 @@ export default function RoomSetup({ onRoomJoined, onSelectMatchup }: RoomSetupPr
                 placeholder="例如：Astra Cup R1 — A vs B"
               />
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="ref-make-max">最大人数</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="ref-make-max"
-                  type="number"
-                  min={2}
-                  max={16}
-                  value={maxParticipants}
-                  disabled={unlimited}
-                  onChange={(e) => setMaxParticipants(e.target.value)}
-                  placeholder="2-16"
-                />
-                <Button
-                  type="button"
-                  variant={unlimited ? "primary" : "outline"}
-                  size="sm"
-                  aria-pressed={unlimited}
-                  onClick={() => setUnlimited((u) => !u)}
-                >
-                  不限
-                </Button>
-              </div>
-              {slotsError && <p className="text-xs text-destructive">{slotsError}</p>}
-            </div>
+            <MaxParticipantsField
+              id="ref-make-max"
+              value={maxParticipants}
+              onChange={setMaxParticipants}
+              unlimited={unlimited}
+              onUnlimitedChange={setUnlimited}
+              error={slotsError}
+            />
           </div>
           <div>
             <Button onClick={makeRoom} disabled={makeBusy}>

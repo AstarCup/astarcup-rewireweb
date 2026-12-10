@@ -7,11 +7,13 @@ import { useFetch, useAsync } from "@/hooks/useFetch";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { useOsuAuth, useOAuthCallback, type AuthUrlResponse } from "@/hooks/use-osu-auth";
 import { toast } from "@/hooks/use-toast";
-import { fmtInt, formatDateTime, osuAvatarUrl, platformLabel } from "@/lib/utils";
+import { fmtInt, fmtRank, formatDateTime, platformLabel } from "@/lib/utils";
+import { copyText } from "@/lib/notify";
 import type { BotBindCode, BotBinding, MatchRoom, NextMatch, Settings } from "@/lib/types";
 import { seasonLabel } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import UserAvatar from "@/components/UserAvatar";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -33,25 +35,6 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-
-const statusLabels: Record<string, string> = {
-  available: "可预约",
-  pending: "待确认",
-  scheduled: "已预约",
-  completed: "已完成",
-};
-
-const statusBadgeVariant: Record<string, "teal" | "blue" | "yellow" | "primary"> = {
-  available: "teal",
-  pending: "yellow",
-  scheduled: "blue",
-  completed: "primary",
-};
-
-const registrationLabels: Record<string, string> = {
-  registered: "待审核",
-  approved: "已通过",
-};
 
 export default function PlayerInfoPage() {
   const { user, permissions, settings, loading, refresh, logout } = useApp();
@@ -198,14 +181,9 @@ export default function PlayerInfoPage() {
     }
   };
 
-  const copyBotBindCode = async () => {
+  const copyBotBindCode = () => {
     if (!botBindCode) return;
-    try {
-      await navigator.clipboard.writeText(botBindCode.code);
-      toast({ title: "绑定码已复制" });
-    } catch {
-      toast({ variant: "destructive", title: "复制失败", description: "请手动选择复制" });
-    }
+    void copyText(botBindCode.code, "绑定码");
   };
 
   const openBookingDialog = async () => {
@@ -285,13 +263,13 @@ export default function PlayerInfoPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarImage
-                    src={user.avatarUrl || osuAvatarUrl(user.osuId)}
-                    alt={user.username}
-                  />
-                  <AvatarFallback>{user.username.charAt(0).toUpperCase()}</AvatarFallback>
-                </Avatar>
+                <UserAvatar
+                  username={user.username}
+                  avatarUrl={user.avatarUrl}
+                  osuId={user.osuId}
+                  className="h-16 w-16"
+                  uppercase
+                />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="truncate font-bold text-xl text-(--pc-ink)">{user.username}</p>
@@ -308,11 +286,11 @@ export default function PlayerInfoPage() {
                   <p className="text-xs text-(--pc-faint)">PP</p>
                 </div>
                 <div className="min-w-0 rounded-xl bg-(--pc-paper) p-2 sm:p-3">
-                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">#{fmtInt(user.globalRank)}</p>
+                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">{fmtRank(user.globalRank)}</p>
                   <p className="text-xs text-(--pc-faint)">全球排名</p>
                 </div>
                 <div className="min-w-0 rounded-xl bg-(--pc-paper) p-2 sm:p-3">
-                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">#{fmtInt(user.countryRank)}</p>
+                  <p className="truncate text-base sm:text-lg font-bold text-(--pc-ink) [font-variant-numeric:tabular-nums]">{fmtRank(user.countryRank)}</p>
                   <p className="text-xs text-(--pc-faint)">地区排名</p>
                 </div>
               </div>
@@ -320,9 +298,7 @@ export default function PlayerInfoPage() {
               <div className="flex flex-wrap items-center gap-2">
                 {user.country && <Badge variant="outline">{user.country}</Badge>}
                 {user.registrationStatus && user.registrationStatus !== "not_registered" && (
-                  <Badge variant={user.registrationStatus === "approved" ? "teal" : "yellow"}>
-                    {registrationLabels[user.registrationStatus] ?? user.registrationStatus}
-                  </Badge>
+                  <StatusBadge domain="registration" status={user.registrationStatus} />
                 )}
                 {isAdmin && (
                   <Badge variant="blue">
@@ -437,7 +413,7 @@ export default function PlayerInfoPage() {
                   <p className="text-xs text-(--pc-faint)">
                     过期时间：{formatDateTime(botBindCode.expiresAt)}
                   </p>
-                  <Button variant="outline" size="sm" onClick={() => void copyBotBindCode()}>
+                  <Button variant="outline" size="sm" onClick={copyBotBindCode}>
                     复制绑定码
                   </Button>
                 </div>
@@ -516,15 +492,13 @@ export default function PlayerInfoPage() {
               <div className="space-y-5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <Avatar className="h-12 w-12">
-                      <AvatarImage
-                        src={nextMatch.opponent.avatarUrl || osuAvatarUrl(nextMatch.opponent.osuId)}
-                        alt={nextMatch.opponent.username}
-                      />
-                      <AvatarFallback>
-                        {nextMatch.opponent.username.charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <UserAvatar
+                      username={nextMatch.opponent.username}
+                      avatarUrl={nextMatch.opponent.avatarUrl}
+                      osuId={nextMatch.opponent.osuId}
+                      className="h-12 w-12"
+                      uppercase
+                    />
                     <div>
                       <p className="font-bold text-lg text-(--pc-ink)">
                         {nextMatch.opponent.username}
@@ -533,9 +507,16 @@ export default function PlayerInfoPage() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-2">
-                    <Badge variant={statusBadgeVariant[nextMatch.status] ?? "outline"}>
-                      {statusLabels[nextMatch.status] ?? nextMatch.status}
-                    </Badge>
+                    <StatusBadge
+                      domain="matchup"
+                      status={nextMatch.status}
+                      showUnknown
+                      className={
+                        nextMatch.status === "completed"
+                          ? "border-pc-primary bg-pc-primary"
+                          : undefined
+                      }
+                    />
                     {canBook && (
                       <Button variant="teal" size="sm" onClick={() => void openBookingDialog()}>
                         预约对战

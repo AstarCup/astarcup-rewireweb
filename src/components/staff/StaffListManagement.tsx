@@ -5,7 +5,9 @@ import { toast } from "@/hooks/use-toast";
 import { ConfirmProvider, useConfirm } from "@/hooks/use-confirm";
 import { SectionHeader, SectionTitle } from "@/components/paper/paper";
 import { ErrorBlock, LoadingBlock } from "@/components/paper/feedback";
-import { PaperTable, Td, Th, Thead } from "@/components/paper/table";
+import { Td } from "@/components/paper/table";
+import { InlineEditTable } from "@/components/staff/InlineEditTable";
+import { useInlineEditRows } from "@/components/staff/useInlineEditRows";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,11 +31,13 @@ function toDraft(r: StaffRow): Draft {
   return { category: r.category, position: r.position, sortOrder: r.sortOrder };
 }
 
+const rowKey = (r: StaffRow) => r.id;
+
 /** 工作人员名单管理：只维护「谁是 staff + 分类 + 职位」，用户资料取自用户表 */
 function StaffListInner() {
   const confirm = useConfirm();
   const [rows, setRows] = useState<StaffRow[]>([]);
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const { drafts, updateDraft: updateDraftRow, resetDrafts } = useInlineEditRows(rows, rowKey, toDraft);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
@@ -46,20 +50,17 @@ function StaffListInner() {
     const res = await api.get<{ staff: StaffRow[] }>("/api/admin/staff");
     if (res.ok) {
       setRows(res.data.staff);
-      setDrafts(Object.fromEntries(res.data.staff.map((r) => [r.id, toDraft(r)])));
+      resetDrafts(res.data.staff);
       setError(null);
     } else {
       setError(res.error.message);
     }
     setLoading(false);
-  }, []);
+  }, [resetDrafts]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const updateDraft = (id: number, patch: Partial<Draft>) =>
-    setDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
 
   const add = async () => {
     if (!newRow.osuId.trim()) {
@@ -159,17 +160,16 @@ function StaffListInner() {
         </BusyButton>
       </div>
 
-      <PaperTable minWidth={860}>
-        <Thead>
-          <tr>
-            <Th>成员</Th>
-            <Th>分类</Th>
-            <Th>职位</Th>
-            <Th>排序</Th>
-            <Th className="text-right">操作</Th>
-          </tr>
-        </Thead>
-        <tbody>
+      <InlineEditTable
+        minWidth={860}
+        headers={[
+          { label: "成员" },
+          { label: "分类" },
+          { label: "职位" },
+          { label: "排序" },
+          { label: "操作", className: "text-right" },
+        ]}
+      >
           {rows.map((r) => {
             const d = drafts[r.id];
             if (!d) return null;
@@ -182,14 +182,14 @@ function StaffListInner() {
                 <Td>
                   <Input
                     value={d.category}
-                    onChange={(e) => updateDraft(r.id, { category: e.target.value })}
+                    onChange={(e) => updateDraftRow(r.id, { category: e.target.value })}
                     className="w-40"
                   />
                 </Td>
                 <Td>
                   <Input
                     value={d.position}
-                    onChange={(e) => updateDraft(r.id, { position: e.target.value })}
+                    onChange={(e) => updateDraftRow(r.id, { position: e.target.value })}
                     className="w-52"
                   />
                 </Td>
@@ -197,7 +197,7 @@ function StaffListInner() {
                   <Input
                     type="number"
                     value={d.sortOrder}
-                    onChange={(e) => updateDraft(r.id, { sortOrder: Number(e.target.value) })}
+                    onChange={(e) => updateDraftRow(r.id, { sortOrder: Number(e.target.value) })}
                     className="w-20"
                   />
                 </Td>
@@ -225,8 +225,7 @@ function StaffListInner() {
               </tr>
             );
           })}
-        </tbody>
-      </PaperTable>
+      </InlineEditTable>
     </div>
   );
 }

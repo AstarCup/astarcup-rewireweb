@@ -32,32 +32,41 @@ const SelectTrigger = React.forwardRef<
 ));
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
 
+/** 上下滚动按钮结构完全相同，仅原语与箭头方向不同 */
+type ScrollButtonProps = React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollUpButton> & {
+  direction: "up" | "down";
+};
+
+const SelectScrollButton = React.forwardRef<
+  React.ComponentRef<typeof SelectPrimitive.ScrollUpButton>,
+  ScrollButtonProps
+>(({ className, direction, ...props }, ref) => {
+  const Primitive: typeof SelectPrimitive.ScrollUpButton =
+    direction === "up" ? SelectPrimitive.ScrollUpButton : SelectPrimitive.ScrollDownButton;
+  const Icon = direction === "up" ? ChevronUp : ChevronDown;
+  return (
+    <Primitive
+      ref={ref}
+      className={cn("flex cursor-default items-center justify-center py-1", className)}
+      {...props}
+    >
+      <Icon className="h-4 w-4" />
+    </Primitive>
+  );
+});
+SelectScrollButton.displayName = "SelectScrollButton";
+
+/** 保留原有导出名（外部可按上/下按钮单独引用） */
 const SelectScrollUpButton = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.ScrollUpButton>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollUpButton>
->(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollUpButton
-    ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1", className)}
-    {...props}
-  >
-    <ChevronUp className="h-4 w-4" />
-  </SelectPrimitive.ScrollUpButton>
-));
+>((props, ref) => <SelectScrollButton direction="up" ref={ref} {...props} />);
 SelectScrollUpButton.displayName = SelectPrimitive.ScrollUpButton.displayName;
 
 const SelectScrollDownButton = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.ScrollDownButton>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.ScrollDownButton>
->(({ className, ...props }, ref) => (
-  <SelectPrimitive.ScrollDownButton
-    ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1", className)}
-    {...props}
-  >
-    <ChevronDown className="h-4 w-4" />
-  </SelectPrimitive.ScrollDownButton>
-));
+>((props, ref) => <SelectScrollButton direction="down" ref={ref} {...props} />);
 SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName;
 
 const SelectContent = React.forwardRef<
@@ -76,7 +85,7 @@ const SelectContent = React.forwardRef<
       position={position}
       {...props}
     >
-      <SelectScrollUpButton />
+      <SelectScrollButton direction="up" />
       <SelectPrimitive.Viewport
         className={cn(
           "p-1",
@@ -86,7 +95,7 @@ const SelectContent = React.forwardRef<
       >
         {children}
       </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
+      <SelectScrollButton direction="down" />
     </SelectPrimitive.Content>
   </SelectPrimitive.Portal>
 ));

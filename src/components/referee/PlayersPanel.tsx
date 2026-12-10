@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ban, Lock, LockOpen, Search, UserPlus, UserRoundX, Users } from "lucide-react";
+import { Ban, Lock, LockOpen, UserPlus, UserRoundX, Users } from "lucide-react";
 import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -7,7 +7,6 @@ import {
   hub,
   invokeHub,
   modsText,
-  resolveUserId,
   type RefRoomState,
   type RefUser,
   type RefUserStatus,
@@ -20,16 +19,7 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { UserLookupDialog } from "@/components/referee/UserLookupDialog";
 
 const statusMeta: Record<string, { label: string; variant: BadgeProps["variant"] }> = {
   referee: { label: "裁判", variant: "primary" },
@@ -61,8 +51,6 @@ interface PlayersPanelProps {
 export default function PlayersPanel({ room, matchup }: PlayersPanelProps) {
   const confirm = useConfirm();
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteInput, setInviteInput] = useState("");
-  const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteAllBusy, setInviteAllBusy] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
   /** 最近一次邀请成功的人（弹窗不关，方便连续邀请） */
@@ -111,31 +99,6 @@ export default function PlayersPanel({ room, matchup }: PlayersPanelProps) {
       title: "一键邀请对战选手",
       description: results.join("；"),
     });
-  };
-
-  const submitInvite = async () => {
-    const raw = inviteInput.trim();
-    if (!raw) {
-      toast({ variant: "destructive", title: "请输入用户名或 osu! ID" });
-      return;
-    }
-    setInviteBusy(true);
-    const userId = await resolveUserId(raw);
-    if (userId == null) {
-      setInviteBusy(false);
-      toast({ variant: "destructive", title: "找不到该玩家", description: raw });
-      return;
-    }
-    const res = await invokeHub(hub.invitePlayer(room.id, userId));
-    setInviteBusy(false);
-    if (res.ok) {
-      const label = `#${userId}`;
-      setInvited((prev) => (prev.includes(label) ? prev : [...prev, label]));
-      setInviteInput("");
-      toast({ title: "已发送邀请", description: `用户 ${label}` });
-    } else {
-      toast({ variant: "destructive", title: "邀请失败", description: res.error.message });
-    }
   };
 
   const kick = async (player: RefUser) => {
@@ -300,44 +263,31 @@ export default function PlayersPanel({ room, matchup }: PlayersPanelProps) {
         </div>
       </CardContent>
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>邀请玩家</DialogTitle>
-            <DialogDescription>
-              输入 osu! 用户名或 ID（也支持 #123456 写法），可以连续邀请多人。
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ref-invite-player-id">用户名 / 用户 ID</Label>
-            <Input
-              id="ref-invite-player-id"
-              value={inviteInput}
-              onChange={(e) => setInviteInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void submitInvite();
-              }}
-              placeholder="例如 MogenNotFound 或 123456"
-            />
-          </div>
-          {invited.length > 0 && (
+      <UserLookupDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        title="邀请玩家"
+        description="输入 osu! 用户名或 ID（也支持 #123456 写法），可以连续邀请多人。"
+        inputId="ref-invite-player-id"
+        placeholder="例如 MogenNotFound 或 123456"
+        cancelLabel="关闭"
+        showSearchIcon
+        notFoundTitle="找不到该玩家"
+        failureTitle="邀请失败"
+        action={(userId) => invokeHub(hub.invitePlayer(room.id, userId))}
+        successTitle="已发送邀请"
+        successDescription={(userId) => `用户 #${userId}`}
+        onSuccess={(userId) => {
+          const label = `#${userId}`;
+          setInvited((prev) => (prev.includes(label) ? prev : [...prev, label]));
+        }}
+        closeOnSuccess={false}
+        note={
+          invited.length > 0 ? (
             <p className="text-xs text-(--pc-faint)">本次已邀请：{invited.join("、")}</p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setInviteOpen(false)}>
-              关闭
-            </Button>
-            <BusyButton
-              size="sm"
-              onClick={() => void submitInvite()}
-              loading={inviteBusy}
-              icon={<Search className="h-3.5 w-3.5" />}
-            >
-              邀请
-            </BusyButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          ) : null
+        }
+      />
     </Card>
   );
 }

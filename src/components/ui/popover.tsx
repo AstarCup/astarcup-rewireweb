@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
+import { CONTENT_BASE } from "@/components/ui/hover-card";
 
 const Popover = PopoverPrimitive.Root;
 const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -16,7 +17,8 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)] outline-none data-[state=open]:animate-in data-[state=closed]:animate-out",
+        CONTENT_BASE,
+        "data-[state=open]:animate-in data-[state=closed]:animate-out",
         className,
       )}
       {...props}

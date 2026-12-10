@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type VditorInstance from "vditor";
 import "vditor/dist/index.css";
 import { EMOJI_MAP } from "@/lib/emoji-data";
+import { emojiToken } from "@/lib/emoji";
 import EmojiPicker from "@/components/emoji/EmojiPicker";
 
 interface MarkdownEditorProps {
@@ -120,7 +121,7 @@ export default function MarkdownEditor({
   const insertEmoji = (token: string) => {
     const vd = vdRef.current;
     if (!vd) return;
-    vd.insertValue(`:${token}: `, true);
+    vd.insertValue(`${emojiToken(token)} `, true);
     vd.focus();
   };
 

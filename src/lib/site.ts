@@ -14,6 +14,7 @@ export const site = {
     osuBeatmap: (id: number | string) => `https://osu.ppy.sh/beatmaps/${id}`,
     osuBeatmapShort: (id: number | string) => `https://osu.ppy.sh/b/${id}`,
     osuAvatar: (id: number | string) => `https://a.ppy.sh/${id}`,
+    osuMultiplayerRoom: (id: number | string) => `https://osu.ppy.sh/multiplayer/rooms/${id}`,
 
     g0v0: "https://lazer.g0v0.top/",
     g0v0Repo: "https://github.com/GooGuTeam/g0v0/",

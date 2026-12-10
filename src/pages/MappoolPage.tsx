@@ -22,14 +22,21 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { useAsync } from "@/hooks/useFetch";
+import { useStoredState } from "@/hooks/useStoredState";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
-import { toast } from "@/hooks/use-toast";
+import UserAvatar from "@/components/UserAvatar";
+import { copyText } from "@/lib/notify";
 import { api } from "@/lib/api";
-import { cn, fmt, osuAvatarUrl } from "@/lib/utils";
-import { getDifficultyColor } from "@/lib/difficultyColor";
+import { cn, fmt } from "@/lib/utils";
+import {
+  fmtLength,
+  groupMaps,
+  osuLink,
+  sayobotDownloadUrl,
+  starColor,
+} from "@/lib/mappool";
 import { useApp } from "@/lib/app-context";
 import {
-  MODS_ORDER,
   CATEGORY_OPTIONS,
   CATEGORY_LABEL,
   STAGE_TO_CATEGORY,
@@ -37,7 +44,6 @@ import {
   type MapSelection,
 } from "@/lib/types";
 import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
-import { site } from "@/lib/site";
 import { EmptyState } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { BulkDownload, OppPoolButton } from "@/components/mappool/MapPoolTools";
@@ -56,48 +62,13 @@ function displayTitle(m: MapSelection, useUnicode: boolean): string {
   return [artist, title].filter(Boolean).join(" - ") || "未知曲目";
 }
 
-function fmtLength(seconds: number | null): string {
-  if (seconds == null) return "-";
-  const s = Math.round(seconds);
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, "0")}`;
-}
-
-function groupMaps(list: MapSelection[]): ModGroup[] {
-  const map = new Map<string, MapSelection[]>();
-  for (const m of list) {
-    const key = modBase(m);
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(m);
-  }
-  const order = MODS_ORDER as readonly string[];
-  const keys = Array.from(map.keys()).sort((a, b) => {
-    const ia = order.indexOf(a);
-    const ib = order.indexOf(b);
-    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-  });
-  return keys.map((mod) => ({
-    mod,
-    items: map
-      .get(mod)!
-      .slice()
-      .sort((a, b) => {
-        const pa = Number(a.modPosition ?? 0);
-        const pb = Number(b.modPosition ?? 0);
-        if (pa !== pb) return pa - pb;
-        return (a.selectedAt ?? a.createdAt ?? "").localeCompare(b.selectedAt ?? b.createdAt ?? "");
-      }),
-  }));
-}
-
-function osuLink(m: MapSelection): string {
-  return m.url ?? site.urls.osuBeatmap(m.beatmapId);
-}
-
-function sayobotUrl(s: MapSelection): string {
-  return site.urls.sayobot(s.beatmapsetId ?? s.beatmapId);
-}
+/** URL 上的 category 深链优先于本地存储；其余读写仍是 localStorage */
+const categoryStorage = {
+  getItem: (key: string) =>
+    new URLSearchParams(window.location.search).get("category") ?? localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 function ModHeader({ group }: { group: ModGroup }) {
   return (
@@ -148,17 +119,8 @@ function statCell({
 }
 
 function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }) {
-  const title = (() => {
-    const artist = useUnicode ? map.artist_unicode || map.artist : map.artist;
-    const t = useUnicode ? map.title_unicode || map.title : map.title;
-    return [artist, t].filter(Boolean).join(" - ") || "未知曲目";
-  })();
-  const copyBid = () => {
-    void navigator.clipboard
-      .writeText(String(map.beatmapId))
-      .then(() => toast({ title: "已复制 BID", description: String(map.beatmapId) }))
-      .catch(() => toast({ variant: "destructive", title: "复制失败" }));
-  };
+  const title = displayTitle(map, useUnicode);
+  const copyBid = () => void copyText(String(map.beatmapId), " BID");
   /** 该图的 mod 主色：徽章底色 + 数据格 10% 底色都用它 */
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
   return (
@@ -212,7 +174,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
             <HoverCard openDelay={0} closeDelay={0}>
               <HoverCardTrigger asChild>
                 <a
-                  href={sayobotUrl(map)}
+                  href={sayobotDownloadUrl(map)}
                   target="_blank"
                   rel="noreferrer"
                   className="grid h-9 w-9 md:h-7 md:w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
@@ -297,23 +259,19 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
           {statCell({
             label: "★",
             value: fmt(map.starRating),
-            color: getDifficultyColor(map.starRating ?? 0),
+            color: starColor(map.starRating),
             tint: modColor,
           })}
         </div>
         {(map.selectedByUsername || map.selectedBy) && (
           <div className="mt-3 flex items-center gap-2">
-            {map.selectedByAvatar || osuAvatarUrl(map.selectedBy) ? (
-              <img
-                src={map.selectedByAvatar || osuAvatarUrl(map.selectedBy)}
-                alt=""
-                className="h-6 w-6 rounded-full object-cover"
-              />
-            ) : (
-              <div className="grid h-6 w-6 place-items-center rounded-full bg-pc-yellow/30 text-[10px] font-bold text-(--pc-ink)">
-                {(map.selectedByUsername || map.selectedBy || "?").slice(0, 1)}
-              </div>
-            )}
+            <UserAvatar
+              username={map.selectedByUsername || map.selectedBy || "?"}
+              avatarUrl={map.selectedByAvatar}
+              osuId={map.selectedBy ?? undefined}
+              className="h-6 w-6 rounded-full object-cover"
+              fallbackClassName="bg-pc-yellow/30 text-[10px] font-bold text-(--pc-ink)"
+            />
             <span className="text-xs text-(--pc-slate)">
               {map.selectedByUsername || map.selectedBy || "未知"}
             </span>
@@ -364,10 +322,7 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (target.closest("a")) return;
-                  void navigator.clipboard
-                    .writeText(String(m.beatmapId))
-                    .then(() => toast({ title: "已复制 BID", description: String(m.beatmapId) }))
-                    .catch(() => toast({ variant: "destructive", title: "复制失败" }));
+                  void copyText(String(m.beatmapId), " BID");
                 }}
                 title="点击复制 BID"
                 className="cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
@@ -446,7 +401,7 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                 )}
                 <td
                   className="px-4 py-3 font-sans font-bold"
-                  style={{ color: getDifficultyColor(m.starRating ?? 0) }}
+                  style={{ color: starColor(m.starRating) }}
                 >
                   {fmt(m.starRating)}★
                 </td>
@@ -461,27 +416,25 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
 export default function MappoolPage() {
   const { settings, settingsLoaded } = useApp();
   // 首次载入(init=false)允许自动同步到最新赛季/当前阶段并持久化；之后(init=true)保持用户选择
-  const [init] = useState(() => localStorage.getItem("mappool_init") === "true");
-  // 首次挂载后落盘（不在 useState 初始化器里写副作用，否则 StrictMode 双调用会让 init 误为 true）
+  const [init, setInit] = useStoredState<boolean>("mappool_init", false, {
+    storage: localStorage,
+  });
+  // 首次挂载后落盘（不在初始化器里写副作用，否则 StrictMode 双调用会让 init 误为 true）
   useEffect(() => {
-    try {
-      localStorage.setItem("mappool_init", "true");
-    } catch {
-      /* ignore */
-    }
-  }, []);
+    setInit(true);
+  }, [setInit]);
 
-  const [category, setCategory] = useState<string>(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("category");
-    return fromUrl ?? localStorage.getItem("mappool_category") ?? "全部";
+  const [category, setCategory] = useStoredState<string>("mappool_category", "全部", {
+    storage: categoryStorage,
   });
-  const [view, setView] = useState<ViewMode>(() => {
-    const v = localStorage.getItem("mappool_view");
-    return v === "table" ? "table" : "card";
+  const [view, setView] = useStoredState<ViewMode>("mappool_view", "card", {
+    storage: localStorage,
   });
-  const [useUnicode, setUseUnicode] = useState<boolean>(
-    () => localStorage.getItem("mappool_unicode") === "1",
-  );
+  // 与旧版一致：原曲名开关在 localStorage 中存 "1" / "0"
+  const [unicodeRaw, setUnicodeRaw] = useStoredState<string>("mappool_unicode", "0", {
+    storage: localStorage,
+  });
+  const useUnicode = unicodeRaw === "1";
 
   // 与全局「返回顶部」按钮同步：它出现时筛选按钮让位到左侧，未出现时右移到它的位置
   const [backToTopVisible, setBackToTopVisible] = useState(false);
@@ -492,18 +445,12 @@ export default function MappoolPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const toggleUnicode = () => {
-    setUseUnicode((v) => {
-      const next = !v;
-      localStorage.setItem("mappool_unicode", next ? "1" : "0");
-      return next;
-    });
-  };
-  const [season, setSeason] = useState<string>(() => {
-    const saved = localStorage.getItem("mappool_season");
-    if (saved) return saved;
-    return settings?.current_season || "";
-  });
+  const toggleUnicode = () => setUnicodeRaw((v) => (v === "1" ? "0" : "1"));
+  const [season, setSeason] = useStoredState<string>(
+    "mappool_season",
+    settings?.current_season || "",
+    { storage: localStorage },
+  );
 
   const seasonSelectOptions = (() => {
     const pool = buildSeasonOptions(settings);
@@ -516,7 +463,6 @@ export default function MappoolPage() {
     if (init) return;
     const cur = settings?.current_season;
     if (cur && cur !== season) {
-      localStorage.setItem("mappool_season", cur);
       setSeason(cur);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -528,7 +474,6 @@ export default function MappoolPage() {
     const stage = settings?.current_season_stage;
     const mapped = stage ? STAGE_TO_CATEGORY[stage] : undefined;
     if (mapped && mapped !== category) {
-      localStorage.setItem("mappool_category", mapped);
       setCategory(mapped);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -584,7 +529,7 @@ export default function MappoolPage() {
 
   const groups = groupMaps(data ?? []);
 
-  /** 筛选控件（桌面顶部栏与移动 Popover 共用同一份状态） */
+  /** 筛选控件（桌面顶部栏与移动 Popover 共用同一份状态；赛季/轮次是 Select、视图是自定义蓝底切换，非 primary/outline tabs） */
   const filterControls = (compact: boolean) => (
     <div className={compact ? "grid gap-3 text-right" : "flex flex-wrap items-center gap-3"}>
       {/* 赛季 / 轮次 */}
@@ -593,10 +538,7 @@ export default function MappoolPage() {
           {compact && <span className="text-[11px] font-bold text-(--pc-faint)">赛季</span>}
           <Select
             value={season}
-            onValueChange={(v) => {
-              localStorage.setItem("mappool_season", v);
-              setSeason(v);
-            }}
+            onValueChange={(v) => setSeason(v)}
           >
             <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
               <SelectValue placeholder="选择赛季" />
@@ -614,10 +556,7 @@ export default function MappoolPage() {
           {compact && <span className="text-[11px] font-bold text-(--pc-faint)">轮次</span>}
           <Select
             value={category}
-            onValueChange={(v) => {
-              localStorage.setItem("mappool_category", v);
-              setCategory(v);
-            }}
+            onValueChange={(v) => setCategory(v)}
           >
             <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
               <SelectValue placeholder="选择轮次" />
@@ -645,10 +584,7 @@ export default function MappoolPage() {
           {(["card", "table"] as const).map((v) => (
             <button
               key={v}
-              onClick={() => {
-                setView(v);
-                localStorage.setItem("mappool_view", v);
-              }}
+              onClick={() => setView(v)}
               className={cn(
                 "rounded-lg px-3 text-xs font-bold transition-colors",
                 compact ? "py-1" : "h-full px-4 text-sm",

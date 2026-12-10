@@ -4,6 +4,7 @@ import { Bot, CheckCircle2, Home, LogIn, ShieldAlert } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
+import { useStoredState } from "@/hooks/useStoredState";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { useOsuAuth, type AuthUrlResponse } from "@/hooks/use-osu-auth";
 import { toast } from "@/hooks/use-toast";
@@ -15,29 +16,15 @@ import { InlineAlert } from "@/components/paper/paper";
 
 const TOKEN_KEY = "astracup_bind_token";
 
-function readStoredToken(): string {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function storeToken(value: string) {
-  try {
-    sessionStorage.setItem(TOKEN_KEY, value);
-  } catch {
-    // 隐私模式可能禁用 sessionStorage；此时登录回跳后需要重新获取链接
-  }
-}
-
-function clearStoredToken() {
-  try {
-    sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore
-  }
-}
+/** 清空 token 时移除键，保持与旧版 sessionStorage.removeItem 相同语义 */
+const tokenStorage = {
+  getItem: (key: string) => sessionStorage.getItem(key),
+  setItem: (key: string, value: string) => {
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  },
+  removeItem: (key: string) => sessionStorage.removeItem(key),
+};
 
 function readTokenFromHash(): string {
   const raw = window.location.hash.replace(/^#/, "");
@@ -47,7 +34,7 @@ function readTokenFromHash(): string {
 
 export default function BotBindPage() {
   const { user, loading } = useApp();
-  const [token, setToken] = useState("");
+  const [token, setToken] = useStoredState<string>(TOKEN_KEY, "", { storage: tokenStorage });
   const [tokenReady, setTokenReady] = useState(false);
   const {
     busy: loginBusy,
@@ -71,12 +58,12 @@ export default function BotBindPage() {
   useEffect(() => {
     const fromHash = readTokenFromHash();
     if (fromHash) {
-      storeToken(fromHash);
+      setToken(fromHash);
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
     }
-    setToken(fromHash || readStoredToken());
+    // 没有 hash token 时沿用 useStoredState 挂载时读到的 sessionStorage 值
     setTokenReady(true);
-  }, []);
+  }, [setToken]);
 
   // 登录后自动继续；token 存在 sessionStorage 中，跨 OAuth 往返保留
   useEffect(() => {
@@ -103,7 +90,6 @@ export default function BotBindPage() {
       ),
     );
     if (res?.ok) {
-      clearStoredToken();
       setToken("");
       toast({ title: "绑定成功" });
     }
@@ -303,7 +289,7 @@ export default function BotBindPage() {
               {confirm.loading ? "绑定中…" : "确认这是我的账号并绑定"}
             </Button>
             <Button asChild variant="outline">
-              <Link to="/player-info" onClick={() => clearStoredToken()}>
+              <Link to="/player-info" onClick={() => setToken("")}>
                 取消
               </Link>
             </Button>

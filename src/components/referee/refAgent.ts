@@ -7,6 +7,7 @@
 import { api } from "@/lib/api";
 import type { HubEvent, RefRoomState } from "@/lib/ref";
 import type { DisplayScore, MatchSchedule, Settings } from "@/lib/types";
+import { parseMpCommand } from "@/components/referee/shared";
 // 房间上下文是自由结构（喂给模型的 JSON）
 type Json = Record<string, unknown>;
 
@@ -43,13 +44,13 @@ export class RefAgent {
 
   /** 返回 true 表示输入已由 agent 处理 */
   async handleCommand(raw: string): Promise<boolean> {
-    const text = raw.trim();
-    if (!/^!mp\s/i.test(text)) return false;
+    const parsed = parseMpCommand(raw);
+    // 裸 `!mp` 没有子命令时仍交给本地命令处理，不由 agent 接管
+    if (!parsed?.cmd) return false;
 
-    // 本地开关命令（不经过后端）
-    const agentCmd = /^!mp\s+agent\s*(\S+)?/i.exec(text);
-    if (agentCmd) {
-      const arg = (agentCmd[1] ?? "").toLowerCase();
+    // 本地开关命令（不经过后端）；兼容旧写法 `!mp agentOn`（参数紧贴子命令）
+    if (parsed.cmd === "agent" || parsed.cmd.startsWith("agent")) {
+      const arg = (parsed.cmd === "agent" ? (parsed.args[0] ?? "") : parsed.cmd.slice(5)).toLowerCase();
       if (arg === "on" || arg === "off") {
         this.enabled = arg === "on";
         this.deps.system(`裁判助手已${this.enabled ? "开启" : "关闭"}`);
@@ -60,7 +61,7 @@ export class RefAgent {
     }
 
     if (!this.enabled) return false;
-    await this.turn(text, "ref");
+    await this.turn(raw.trim(), "ref");
     return true;
   }
 

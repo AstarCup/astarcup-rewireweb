@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarClock,
@@ -18,6 +17,7 @@ import {
   UserCog,
 } from "lucide-react";
 import { useApp } from "@/lib/app-context";
+import { useStoredState } from "@/hooks/useStoredState";
 import { cn } from "@/lib/utils";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { EmptyState } from "@/components/paper/paper";
@@ -232,13 +232,10 @@ export default function StaffDashboardPage() {
   const { user, permissions, loading } = useApp();
   const isAdmin = !!permissions?.isadmin && !!user;
 
-  const [activeTab, setActiveTab] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEY) || "overview",
-  );
-  const selectTab = (key: TabKey) => {
-    setActiveTab(key);
-    localStorage.setItem(STORAGE_KEY, key);
-  };
+  const [activeTab, setActiveTab] = useStoredState<string>(STORAGE_KEY, "overview", {
+    storage: localStorage,
+  });
+  const selectTab = (key: TabKey) => setActiveTab(key);
 
   const active = TABS.find((t) => t.key === activeTab) ?? TABS[0];
 

@@ -19,6 +19,7 @@ export default function NewsDetailPage() {
   const { slug } = useParams<{ slug?: string }>();
   const [state, setState] = useState<DetailState>({ data: null, loading: true, error: null });
 
+  // useFetch 只在挂载时拉取，没有 slug 这类依赖键；这里保留手写 effect 以在 slug 变化时重新请求并忽略过期响应
   useEffect(() => {
     let cancelled = false;
     setState({ data: null, loading: true, error: null });

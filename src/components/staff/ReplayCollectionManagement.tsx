@@ -9,20 +9,11 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectItem } from "@/components/ui/select";
-import { seasonOptions as buildSeasonOptions, CATEGORY_OPTIONS, MODS_ORDER } from "@/lib/types";
+import { seasonOptions as buildSeasonOptions, CATEGORY_OPTIONS } from "@/lib/types";
 import type { MapSelection } from "@/lib/types";
 import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase } from "@/lib/mods";
+import { groupMaps, modFilterOptions, starColor } from "@/lib/mappool";
 import { cn, fmt } from "@/lib/utils";
-
-function starColor(s: number | null): string {
-  const v = s ?? 0;
-  if (v < 2) return "#4a90d9";
-  if (v < 3.5) return "var(--pc-teal)";
-  if (v < 5) return "var(--pc-yellow)";
-  if (v < 6.5) return "var(--pc-primary)";
-  if (v < 8) return "#a78bfa";
-  return "#7c3aed";
-}
 
 export default function ReplayCollectionManagement() {
   const { user, settings } = useApp();
@@ -91,47 +82,10 @@ export default function ReplayCollectionManagement() {
     [maps, modFilter],
   );
 
-  const groups = useMemo(() => {
-    const map = new Map<string, MapSelection[]>();
-    for (const m of filtered) {
-      const key = modBase(m);
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(m);
-    }
-    const order = MODS_ORDER as readonly string[];
-    return Array.from(map.keys())
-      .sort((a, b) => {
-        const ia = order.indexOf(a);
-        const ib = order.indexOf(b);
-        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-      })
-      .map((mod) => ({
-        mod,
-        items: map
-          .get(mod)!
-          .slice()
-          .sort((a, b) => {
-            const pa = Number(a.modPosition ?? 999);
-            const pb = Number(b.modPosition ?? 999);
-            return (Number.isNaN(pa) ? 999 : pa) - (Number.isNaN(pb) ? 999 : pb);
-          }),
-      }));
-  }, [filtered]);
+  const groups = useMemo(() => groupMaps(filtered), [filtered]);
 
-  const modOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of maps) {
-      const k = modBase(m);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    return [
-      { key: "全部", label: `全部 (${maps.length})` },
-      ...Array.from(counts.entries()).map(([k, n]) => ({
-        key: k,
-        label: `${MOD_DISPLAY[k] ?? k} (${n})`,
-      })),
-    ];
-  }, [maps]);
+  // 回放页的 MOD 文案风格：Hidden (3)
+  const modOptions = useMemo(() => modFilterOptions(maps, "display"), [maps]);
 
   const replayKey = (m: MapSelection) => {
     const s = m.season || curSeason;

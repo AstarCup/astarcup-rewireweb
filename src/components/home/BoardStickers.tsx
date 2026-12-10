@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EMOJI_MAP } from "@/lib/emoji-data";
+import { emojiToken } from "@/lib/emoji";
 import type { CanvasSticker } from "@/lib/types";
 
 /** 贴纸基准尺寸（画布坐标系像素） */
@@ -142,7 +143,7 @@ function StickerItem({
       onPointerMove={onMove}
       onPointerUp={end}
       onPointerCancel={end}
-      title={canEdit ? "拖动移动，右下角缩放，上方圆点旋转" : `:${s.token}:`}
+      title={canEdit ? "拖动移动，右下角缩放，上方圆点旋转" : emojiToken(s.token)}
     >
       <img
         src={src}

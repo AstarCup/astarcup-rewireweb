@@ -353,17 +353,40 @@ export interface Settings {
   [key: string]: unknown;
 }
 
-/** 由赛季池生成赛季下拉选项（value=赛季id, label=赛季名）。 */
+/**
+ * 赛季下拉选项的公共实现：赛季池 + availableSeasons + 数据里出现过的赛季。
+ * `sort=true` 时按赛季 ID 排序（后台表格用），否则保持设置里的顺序（公开页用）。
+ */
 export function seasonOptions(
   settings?: Settings | null,
+  seen?: (string | null | undefined)[],
+  sort = false,
 ): { value: string; label: string; status?: string }[] {
+  const map = new Map<string, { value: string; label: string; status?: string }>();
   const seasons = settings?.seasons;
-  if (!seasons || typeof seasons !== "object") return [];
-  return Object.entries(seasons).map(([id, s]) => ({
-    value: id,
-    label: (s && (s as SeasonInfo).name) || id,
-    status: s && (s as SeasonInfo).status,
-  }));
+  if (seasons && typeof seasons === "object") {
+    for (const [id, s] of Object.entries(seasons)) {
+      const info = s as SeasonInfo | undefined;
+      map.set(id.toLowerCase(), {
+        value: id,
+        label: info?.name || id,
+        status: info?.status,
+      });
+    }
+  }
+  for (const s of settings?.availableSeasons ?? []) {
+    if (!map.has(s.value.toLowerCase())) {
+      map.set(s.value.toLowerCase(), { value: s.value, label: s.label, status: s.status });
+    }
+  }
+  for (const raw of seen ?? []) {
+    const v = (raw ?? "").trim().toLowerCase();
+    if (v && !map.has(v)) map.set(v, { value: v, label: v.toUpperCase() });
+  }
+  const list = Array.from(map.values());
+  return sort
+    ? list.sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true }))
+    : list;
 }
 
 /** 根据赛季id取赛季名。 */
@@ -373,24 +396,13 @@ export function seasonLabel(settings?: Settings | null, id?: string | null): str
   return (s && s.name) || id;
 }
 
-/** 报名状态常量（与后台 RegistrationStatus 枚举保持一致） */
-export const REG_STATUS_LABEL: Record<string, string> = {
-  not_registered: "未报名",
-  registered: "待审核",
-  approved: "已通过",
-};
+/** 报名状态常量：统一定义在 lib/status.ts，这里保持既有导出以兼容调用点 */
+export { REG_STATUS_LABEL, REG_STATUS_VARIANT } from "@/lib/status";
+import { REG_STATUS_LABEL } from "@/lib/status";
 
-export const REG_STATUS_VARIANT: Record<string, "outline" | "yellow" | "teal"> = {
-  not_registered: "outline",
-  registered: "yellow",
-  approved: "teal",
-};
-
-export const REG_STATUS_OPTIONS: { value: string; label: string }[] = [
-  { value: "not_registered", label: "未报名" },
-  { value: "registered", label: "待审核" },
-  { value: "approved", label: "已通过" },
-];
+export const REG_STATUS_OPTIONS: { value: string; label: string }[] = Object.entries(
+  REG_STATUS_LABEL,
+).map(([value, label]) => ({ value, label }));
 
 export interface SeasonMappoolStat {
   category: string;

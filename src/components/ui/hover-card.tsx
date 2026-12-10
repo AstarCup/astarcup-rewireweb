@@ -3,9 +3,11 @@ import * as HoverCardPrimitive from "@radix-ui/react-hover-card";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { cn } from "@/lib/utils";
 
-/** HoverCard / Popover 共用的浮层外观 */
-const CONTENT_BASE =
-  "z-50 w-max max-w-[calc(100vw-1.5rem)] rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)] outline-none";
+/** HoverCard / Popover 共用的浮层外观（宽度策略由各自追加，避免改变 Popover 的尺寸行为） */
+export const CONTENT_BASE =
+  "z-50 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)] outline-none";
+/** HoverCard 内容按文本宽度自适应，且不超过视口 */
+const HOVER_CARD_WIDTH = "w-max max-w-[calc(100vw-1.5rem)]";
 
 /** 触屏 / 无 hover 设备检测（媒体查询跟随系统变化） */
 function useCoarsePointer(): boolean {
@@ -33,7 +35,7 @@ const HoverCardContent = React.forwardRef<
       ref={ref}
       align={align}
       sideOffset={sideOffset}
-      className={cn(CONTENT_BASE, className)}
+      className={cn(CONTENT_BASE, HOVER_CARD_WIDTH, className)}
       {...props}
     />
   </HoverCardPrimitive.Portal>
@@ -84,7 +86,7 @@ const HoverCard = ({
           align={(contentProps.align as "start" | "center" | "end" | undefined) ?? "center"}
           sideOffset={contentProps.sideOffset ?? 6}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className={cn(CONTENT_BASE, contentProps.className)}
+          className={cn(CONTENT_BASE, HOVER_CARD_WIDTH, contentProps.className)}
         >
           {contentProps.children}
         </PopoverPrimitive.Content>

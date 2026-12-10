@@ -3,6 +3,8 @@ import { Megaphone, OctagonX, Play, TimerOff } from "lucide-react";
 import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "@/hooks/use-toast";
 import { hub, invokeHub, type RefRoomState } from "@/lib/ref";
+import { fmtMmss } from "@/lib/utils";
+import { statusMeta } from "@/lib/status";
 import type { MatchTimer } from "@/components/referee/useMatchTimer";
 import { Badge } from "@/components/ui/badge";
 import { BusyButton } from "@/components/ui/busy-button";
@@ -10,21 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-function mmss(total: number): string {
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-const statusMeta: Record<
-  RefRoomState["status"],
-  { label: string; variant: "teal" | "yellow" | "primary" }
-> = {
-  Idle: { label: "空闲", variant: "teal" },
-  Playing: { label: "比赛中", variant: "yellow" },
-  Aborted: { label: "已中止", variant: "primary" },
-};
 
 interface MatchControlPanelProps {
   room: RefRoomState;
@@ -85,7 +72,7 @@ export default function MatchControlPanel({ room, timer }: MatchControlPanelProp
     }
   };
 
-  const status = statusMeta[room.status];
+  const status = statusMeta("match", room.status);
 
   return (
     <Card>
@@ -94,7 +81,7 @@ export default function MatchControlPanel({ room, timer }: MatchControlPanelProp
         <div className="flex items-center gap-2 text-xs text-(--pc-slate)">
           {timer.remaining != null ? (
             <span className="font-mono text-sm font-bold text-pc-primary">
-              {mmss(timer.remaining)}
+              {fmtMmss(timer.remaining, true)}
               <span className="ml-1 text-[10px] font-normal text-(--pc-faint)">播报中</span>
             </span>
           ) : (

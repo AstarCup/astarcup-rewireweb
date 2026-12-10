@@ -65,16 +65,45 @@ export function buildModRawJson(group: string): RawMod[] {
  * null / false / 空串视为未改动的默认值，不显示。
  */
 export function modRawText(map: MapSelection): string {
-  const raw = map.modRawJson;
-  if (!Array.isArray(raw) || raw.length === 0) return "";
-  return raw
+  return formatMods(map.modRawJson, "values");
+}
+
+type ModLike = { acronym?: string | null; settings?: Record<string, unknown> | null };
+
+const stringifySetting = (v: unknown) => (typeof v === "object" ? JSON.stringify(v) : String(v));
+
+/** mod 设置 → `k=v k=v`（裁判面板用） */
+export function modSettingEntries(m: ModLike): string {
+  return Object.entries(m.settings ?? {})
+    .map(([k, v]) => `${k}=${stringifySetting(v)}`)
+    .join(" ");
+}
+
+/**
+ * mod 数组的统一文本序列化：
+ * - acronyms：`HD DT`（裁判面板 modsText）
+ * - settings：`DT(speed_change=1.3)`（带设置名）
+ * - values：`DT(1.3)`（图池卡片 modRawText，省略设置名）
+ */
+export function formatMods(
+  mods: ModLike[] | null | undefined,
+  style: "acronyms" | "settings" | "values" = "acronyms",
+): string {
+  if (!Array.isArray(mods)) return "";
+  return mods
     .map((m) => {
       const acronym = (m.acronym ?? "").toUpperCase();
       if (!acronym) return "";
-      const values = Object.values(m.settings ?? {})
-        .filter((v) => v != null && v !== "" && v !== false)
-        .map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v)));
-      return values.length ? `${acronym}(${values.join(",")})` : acronym;
+      if (style === "acronyms") return acronym;
+      const entries = Object.entries(m.settings ?? {}).filter(
+        ([, v]) => v != null && v !== "" && v !== false,
+      );
+      if (!entries.length) return acronym;
+      const text =
+        style === "settings"
+          ? entries.map(([k, v]) => `${k}=${stringifySetting(v)}`).join(" ")
+          : entries.map(([, v]) => stringifySetting(v)).join(",");
+      return `${acronym}(${text})`;
     })
     .filter(Boolean)
     .join(" ");

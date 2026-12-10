@@ -5,7 +5,9 @@ import { toast } from "@/hooks/use-toast";
 import { formatDateTime } from "@/lib/utils";
 import { SectionHeader, SectionTitle } from "@/components/paper/paper";
 import { ErrorBlock, LoadingBlock } from "@/components/paper/feedback";
-import { PaperTable, Td, Th, Thead } from "@/components/paper/table";
+import { Td } from "@/components/paper/table";
+import { InlineEditTable } from "@/components/staff/InlineEditTable";
+import { useInlineEditRows } from "@/components/staff/useInlineEditRows";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,10 +43,16 @@ function toDraft(t: ScheduledTask): Draft {
   };
 }
 
+const taskKey = (t: ScheduledTask) => t.name;
+
 /** 计划任务管理：配置调度器任务的启停、节奏与参数 */
 export default function TaskScheduleManagement() {
   const [tasks, setTasks] = useState<ScheduledTask[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const { drafts, updateDraft: updateDraftRow, resetDrafts } = useInlineEditRows(
+    tasks,
+    taskKey,
+    toDraft,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState<string | null>(null);
@@ -55,20 +63,17 @@ export default function TaskScheduleManagement() {
     const res = await api.get<{ tasks: ScheduledTask[] }>("/api/admin/scheduled-tasks");
     if (res.ok) {
       setTasks(res.data.tasks);
-      setDrafts(Object.fromEntries(res.data.tasks.map((t) => [t.name, toDraft(t)])));
+      resetDrafts(res.data.tasks);
       setError(null);
     } else {
       setError(res.error.message);
     }
     setLoading(false);
-  }, []);
+  }, [resetDrafts]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const updateDraft = (name: string, patch: Partial<Draft>) =>
-    setDrafts((d) => ({ ...d, [name]: { ...d[name], ...patch } }));
 
   const save = async (t: ScheduledTask) => {
     const d = drafts[t.name];
@@ -114,20 +119,19 @@ export default function TaskScheduleManagement() {
         </Button>
       </SectionHeader>
 
-      <PaperTable minWidth={1080}>
-        <Thead>
-          <tr>
-            <Th>任务</Th>
-            <Th>启用</Th>
-            <Th>起始时间</Th>
-            <Th>间隔（秒）</Th>
-            <Th>每次数量</Th>
-            <Th>刷新阈值（小时）</Th>
-            <Th>上次执行</Th>
-            <Th className="text-right">操作</Th>
-          </tr>
-        </Thead>
-        <tbody>
+      <InlineEditTable
+        minWidth={1080}
+        headers={[
+          { label: "任务" },
+          { label: "启用" },
+          { label: "起始时间" },
+          { label: "间隔（秒）" },
+          { label: "每次数量" },
+          { label: "刷新阈值（小时）" },
+          { label: "上次执行" },
+          { label: "操作", className: "text-right" },
+        ]}
+      >
           {tasks.map((t) => {
             const d = drafts[t.name];
             if (!d) return null;
@@ -141,13 +145,13 @@ export default function TaskScheduleManagement() {
                 <Td>
                   <Switch
                     checked={d.enabled}
-                    onCheckedChange={(v) => updateDraft(t.name, { enabled: v })}
+                    onCheckedChange={(v) => updateDraftRow(t.name, { enabled: v })}
                   />
                 </Td>
                 <Td>
                   <Input
                     value={d.startTime}
-                    onChange={(e) => updateDraft(t.name, { startTime: e.target.value })}
+                    onChange={(e) => updateDraftRow(t.name, { startTime: e.target.value })}
                     className="w-20"
                     placeholder="00:00"
                   />
@@ -157,7 +161,7 @@ export default function TaskScheduleManagement() {
                     type="number"
                     min={1}
                     value={d.intervalSecs}
-                    onChange={(e) => updateDraft(t.name, { intervalSecs: Number(e.target.value) })}
+                    onChange={(e) => updateDraftRow(t.name, { intervalSecs: Number(e.target.value) })}
                     className="w-24"
                   />
                 </Td>
@@ -166,7 +170,7 @@ export default function TaskScheduleManagement() {
                     type="number"
                     min={1}
                     value={d.runAmount}
-                    onChange={(e) => updateDraft(t.name, { runAmount: Number(e.target.value) })}
+                    onChange={(e) => updateDraftRow(t.name, { runAmount: Number(e.target.value) })}
                     className="w-20"
                   />
                 </Td>
@@ -176,7 +180,7 @@ export default function TaskScheduleManagement() {
                       type="number"
                       min={1}
                       value={d.staleHours}
-                      onChange={(e) => updateDraft(t.name, { staleHours: Number(e.target.value) })}
+                      onChange={(e) => updateDraftRow(t.name, { staleHours: Number(e.target.value) })}
                       className="w-24"
                     />
                   ) : (
@@ -212,8 +216,7 @@ export default function TaskScheduleManagement() {
               </tr>
             );
           })}
-        </tbody>
-      </PaperTable>
+      </InlineEditTable>
     </div>
   );
 }

@@ -3,10 +3,11 @@
  * mod 种类与参数定义来自 src/data/OsuModsEntries.json，图标为 osu! 官方 mod 图标。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import modsEntries from "@/data/OsuModsEntries.json";
 import type { RefMod } from "@/lib/ref";
 import { cn } from "@/lib/utils";
 import { Plus, Search, X } from "lucide-react";
+import { ModBadge } from "@/components/referee/ModBadge";
+import { MODS, MOD_BY_ACRONYM, ModIcon, type OsuModEntry } from "@/components/referee/ModIcon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,27 +19,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-interface OsuModSetting {
-  Name: string;
-  Type: "number" | "boolean" | "enum";
-  Label: string;
-  Description?: string;
-  Default: number | boolean | string;
-  IsInteger?: boolean;
-  DefaultPrecision?: number | null;
-  EnumValues?: string[] | null;
-}
-
-interface OsuModEntry {
-  Acronym: string;
-  Name: string;
-  Description: string;
-  Type: string;
-  Settings?: OsuModSetting[] | null;
-}
-
-const MODS = modsEntries as unknown as OsuModEntry[];
-const BY_ACRONYM = new Map(MODS.map((m) => [m.Acronym, m]));
+// 保持原有 `import { ModIcon } from "@/components/referee/ModPicker"` 调用方式
+export { ModIcon } from "@/components/referee/ModIcon";
 
 const GROUP_ORDER = [
   "DifficultyReduction",
@@ -62,36 +44,6 @@ function defaultSettings(entry: OsuModEntry): Record<string, unknown> | undefine
   const settings = entry.Settings ?? [];
   if (settings.length === 0) return undefined;
   return Object.fromEntries(settings.map((s) => [s.Name, s.Default]));
-}
-
-/** mod 官方图标（ppy/osu-resources 的 Mods 图标，已下载到 public/assets/osuModIcons） */
-function modIconUrl(acronym: string): string | null {
-  const entry = BY_ACRONYM.get(acronym);
-  if (!entry) return null;
-  const file = `mod-${entry.Name.toLowerCase().replace(/\s+/g, "-")}.png`;
-  return `/assets/osuModIcons/${file}`;
-}
-
-/** 图标是白色字形：浅色底反色成黑，暗色底直接显示 */
-export function ModIcon({
-  acronym,
-  className,
-  onColor,
-}: {
-  acronym: string;
-  className?: string;
-  /** 背景是彩色/深色时为 true（图标保持白色） */
-  onColor?: boolean;
-}) {
-  const url = modIconUrl(acronym);
-  if (!url) return null;
-  return (
-    <img
-      src={url}
-      alt=""
-      className={cn(className ?? "h-3.5 w-auto", !onColor && "brightness-0 dark:invert")}
-    />
-  );
 }
 
 interface ModPickerProps {
@@ -129,7 +81,7 @@ export default function ModPicker({ value, onChange }: ModPickerProps) {
 
   const addMod = (acronym: string) => {
     if (value.some((m) => m.acronym === acronym)) return;
-    const entry = BY_ACRONYM.get(acronym);
+    const entry = MOD_BY_ACRONYM.get(acronym);
     if (!entry) return;
     const settings = defaultSettings(entry);
     onChange([...value, settings ? { acronym, settings } : { acronym }]);
@@ -179,15 +131,14 @@ export default function ModPicker({ value, onChange }: ModPickerProps) {
     <div className="grid gap-1.5">
       {/* 已选 mod 列表 */}
       {value.map((mod) => {
-        const entry = BY_ACRONYM.get(mod.acronym);
+        const entry = MOD_BY_ACRONYM.get(mod.acronym);
         const settings = entry?.Settings ?? [];
         return (
           <div
             key={mod.acronym}
             className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-(--pc-border) bg-(--pc-white) px-2 py-1.5"
           >
-            <ModIcon acronym={mod.acronym} className="h-3.5 w-auto" />
-            <span className="text-[11px] font-bold text-(--pc-ink)">{mod.acronym}</span>
+            <ModBadge acronym={mod.acronym} />
             {entry && (
               <span className="max-w-32 truncate text-[10px] text-(--pc-faint)">{entry.Name}</span>
             )}

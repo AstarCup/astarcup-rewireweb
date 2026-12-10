@@ -1,15 +1,12 @@
 import type { MatchRoom } from "@/lib/types";
+import { CATEGORY_OPTIONS } from "@/lib/types";
 
-const STAGE_TOKENS = ["QUA", "RO16", "QF", "SF", "GF", "F"];
-
-const ROUND_LABELS: Record<string, string> = {
-  "1": "QUA",
-  "2": "RO16",
-  "3": "QF",
-  "4": "SF",
-  "5": "F",
-  "6": "GF",
-};
+/** 阶段选项 / 编号映射统一由图池类别表派生（避免多处各写一份 QUA/RO16/...） */
+export const STAGE_OPTIONS = CATEGORY_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
+const STAGE_TOKENS = CATEGORY_OPTIONS.map((o) => o.label);
+const ROUND_LABELS: Record<string, string> = Object.fromEntries(
+  CATEGORY_OPTIONS.map((o, i) => [String(i + 1), o.label]),
+);
 
 /**
  * 房间阶段标签：优先从房间名解析（"GF"、"F #5"、"SF #60"、"QF #3"），

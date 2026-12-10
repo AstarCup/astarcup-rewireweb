@@ -4,6 +4,8 @@ import { Slot } from "@radix-ui/react-slot";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/useMediaQuery";
+import { Separator } from "@/components/ui/separator";
 
 const SIDEBAR_WIDTH = "15rem";
 
@@ -25,18 +27,6 @@ function useSidebar() {
     throw new Error("useSidebar must be used within a SidebarProvider.");
   }
   return context;
-}
-
-function useIsMobile(breakpoint = 1024) {
-  const [isMobile, setIsMobile] = React.useState(false);
-  React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const onChange = () => setIsMobile(window.innerWidth < breakpoint);
-    onChange();
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, [breakpoint]);
-  return isMobile;
 }
 
 function SidebarProvider({
@@ -319,11 +309,19 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="sidebar-group" className={cn("flex flex-col gap-1", className)} {...props} />
-  );
+/** 分组容器与分组内容容器结构完全相同，仅 data-slot 不同：共用同一个实现 */
+function SidebarGroupBase({
+  slot,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & { slot: string }) {
+  return <div data-slot={slot} className={cn("flex flex-col gap-1", className)} {...props} />;
 }
+
+const SidebarGroup = (props: React.ComponentProps<"div">) => (
+  <SidebarGroupBase slot="sidebar-group" {...props} />
+);
+SidebarGroup.displayName = "SidebarGroup";
 
 function SidebarGroupLabel({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -338,15 +336,10 @@ function SidebarGroupLabel({ className, ...props }: React.ComponentProps<"div">)
   );
 }
 
-function SidebarGroupContent({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-group-content"
-      className={cn("flex flex-col gap-1", className)}
-      {...props}
-    />
-  );
-}
+const SidebarGroupContent = (props: React.ComponentProps<"div">) => (
+  <SidebarGroupBase slot="sidebar-group-content" {...props} />
+);
+SidebarGroupContent.displayName = "SidebarGroupContent";
 
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   return (
@@ -362,6 +355,22 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
   return (
     <li data-slot="sidebar-menu-item" className={cn("relative list-none", className)} {...props} />
   );
+}
+
+/** SidebarMenuButton / SidebarMenuSubButton 共用：asChild 切 Slot，统一输出 data-slot / data-active */
+function MenuButtonBase({
+  slot,
+  isActive,
+  asChild = false,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & {
+  slot: string;
+  isActive?: boolean | null;
+  asChild?: boolean;
+}) {
+  const Comp = asChild ? Slot : "button";
+  return <Comp data-slot={slot} data-active={isActive} className={className} {...props} />;
 }
 
 const sidebarMenuButtonVariants = cva(
@@ -385,15 +394,15 @@ function SidebarMenuButton({
   className,
   isActive = false,
   size = "default",
-  asChild = false,
+  asChild,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof sidebarMenuButtonVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot : "button";
   return (
-    <Comp
-      data-slot="sidebar-menu-button"
-      data-active={isActive}
+    <MenuButtonBase
+      slot="sidebar-menu-button"
+      isActive={isActive}
+      asChild={asChild}
       className={cn(sidebarMenuButtonVariants({ isActive, size }), className)}
       {...props}
     />
@@ -417,14 +426,14 @@ function SidebarMenuSubItem({ className, ...props }: React.ComponentProps<"li">)
 function SidebarMenuSubButton({
   className,
   isActive = false,
-  asChild = false,
+  asChild,
   ...props
 }: React.ComponentProps<"button"> & { isActive?: boolean; asChild?: boolean }) {
-  const Comp = asChild ? Slot : "button";
   return (
-    <Comp
-      data-slot="sidebar-menu-sub-button"
-      data-active={isActive}
+    <MenuButtonBase
+      slot="sidebar-menu-sub-button"
+      isActive={isActive}
+      asChild={asChild}
       className={cn(
         "flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-bold transition-colors",
         isActive
@@ -437,9 +446,10 @@ function SidebarMenuSubButton({
   );
 }
 
-function SidebarSeparator({ className, ...props }: React.ComponentProps<"div">) {
+function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof Separator>) {
+  // 复用通用 Separator（Radix 用 data-orientation 标记方向），保留原有 role 与槽位标记
   return (
-    <div
+    <Separator
       data-slot="sidebar-separator"
       role="separator"
       className={cn("my-2 h-px w-full bg-(--pc-border)", className)}

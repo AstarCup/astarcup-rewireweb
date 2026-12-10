@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
 import { Check, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
-import ModPicker, { ModIcon } from "@/components/referee/ModPicker";
+import ModPicker from "@/components/referee/ModPicker";
+import { ModBadge } from "@/components/referee/ModBadge";
+import { BeatmapRow } from "@/components/referee/BeatmapRow";
+import { RULESET_NAMES, rulesetName } from "@/components/referee/shared";
+import { useBeatmap } from "@/hooks/useBeatmap";
 import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "@/hooks/use-toast";
 import {
-  getBeatmapCached,
   hub,
   invokeHub,
   sortedPlaylistItems,
-  type OsuBeatmap,
   type RefMod,
   type RefPlaylistItem,
   type RefRoomState,
 } from "@/lib/ref";
+import { fmtMmss } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Button } from "@/components/ui/button";
@@ -37,23 +40,8 @@ import {
 } from "@/components/ui/select";
 import MappoolPicker from "@/components/referee/MappoolPicker";
 
-const RULESET_NAMES = ["osu!", "taiko", "catch", "mania"];
-
-function rulesetName(id: number): string {
-  return RULESET_NAMES[id] ?? `ruleset ${id}`;
-}
-
 function BeatmapTitle({ beatmapId }: { beatmapId: number }) {
-  const [map, setMap] = useState<OsuBeatmap | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void getBeatmapCached(beatmapId).then((m) => {
-      if (alive) setMap(m);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [beatmapId]);
+  const map = useBeatmap(beatmapId);
 
   return (
     <span className="break-words">
@@ -64,22 +52,9 @@ function BeatmapTitle({ beatmapId }: { beatmapId: number }) {
   );
 }
 
-function mmss(total: number): string {
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-}
-
 /** 卡片背景封面（osu beatmapset cover，加载后淡入） */
 function BeatmapCover({ beatmapId }: { beatmapId: number }) {
-  const [map, setMap] = useState<OsuBeatmap | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void getBeatmapCached(beatmapId).then((m) => {
-      if (alive) setMap(m);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [beatmapId]);
+  const map = useBeatmap(beatmapId);
   const covers = map?.beatmapset?.covers as Record<string, string> | undefined;
   const url = covers?.["cover@2x"] ?? covers?.cover;
   if (!url) return null;
@@ -95,16 +70,7 @@ function BeatmapCover({ beatmapId }: { beatmapId: number }) {
 
 /** 当前图的关键谱面信息（时长/BPM/星数/CS AR OD HP），照 apl-ref TODO 的 Map Stats */
 function BeatmapStats({ beatmapId }: { beatmapId: number }) {
-  const [map, setMap] = useState<OsuBeatmap | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void getBeatmapCached(beatmapId).then((m) => {
-      if (alive) setMap(m);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [beatmapId]);
+  const map = useBeatmap(beatmapId);
   if (!map) return null;
 
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -115,7 +81,7 @@ function BeatmapStats({ beatmapId }: { beatmapId: number }) {
   const od = num(map.accuracy) ?? num(map.od);
   const hp = num(map.drain) ?? num(map.hp);
   const items = [
-    length != null ? mmss(length) : null,
+    length != null ? fmtMmss(length) : null,
     num(map.bpm) != null ? `${num(map.bpm)!.toFixed(0)} BPM` : null,
     num(map.difficulty_rating) != null ? `★${num(map.difficulty_rating)!.toFixed(2)}` : null,
     cs != null ? `CS${cs}` : null,
@@ -313,57 +279,56 @@ export default function MapQueuePanel({ room }: MapQueuePanelProps) {
       <CardContent className="max-h-[340px] overflow-y-auto">
         <div className="flex flex-col gap-2">
           {items.map((item) => (
-            <div
+            <BeatmapRow
               key={item.id}
-              className="relative overflow-hidden rounded-xl border-2 border-(--pc-border) bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]"
-            >
-              <BeatmapCover beatmapId={Number(item.beatmap_id)} />
-              <div className="relative flex items-start justify-between gap-2 p-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Badge variant={Number(item.order) === 0 ? "primary" : "outline"}>
-                      {rulesetName(Number(item.ruleset_id))}
-                    </Badge>
-                    {Number(item.order) === 0 && <Badge variant="yellow">当前图</Badge>}
-                  </div>
-                  <div className="mt-1 text-sm font-bold break-words text-(--pc-ink)">
-                    <BeatmapTitle beatmapId={Number(item.beatmap_id)} />
-                  </div>
-                  <BeatmapStats beatmapId={Number(item.beatmap_id)} />
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-medium text-(--pc-slate)">
-                    <span className="rounded bg-(--pc-paper) px-1.5 py-0.5">
-                      ID {item.beatmap_id}
-                    </span>
-                    <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
-                      必选
-                      {item.required_mods.length > 0 ? (
-                        item.required_mods.map((m) => (
-                          <ModIcon key={m.acronym} acronym={m.acronym} className="h-3.5 w-auto" />
-                        ))
-                      ) : (
-                        <span>无</span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
-                      允许
-                      {item.allowed_mods.length > 0 ? (
-                        item.allowed_mods.map((m) => (
-                          <ModIcon key={m.acronym} acronym={m.acronym} className="h-3.5 w-auto" />
-                        ))
-                      ) : (
-                        <span>无</span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
-                      Freestyle
-                      {item.freestyle ? (
-                        <Check className="h-3.5 w-3.5 text-pc-teal" />
-                      ) : (
-                        <X className="h-3.5 w-3.5 text-pc-primary" />
-                      )}
-                    </span>
-                  </div>
-                </div>
+              layout="card"
+              cover={<BeatmapCover beatmapId={Number(item.beatmap_id)} />}
+              badges={
+                <>
+                  <Badge variant={Number(item.order) === 0 ? "primary" : "outline"}>
+                    {rulesetName(Number(item.ruleset_id))}
+                  </Badge>
+                  {Number(item.order) === 0 && <Badge variant="yellow">当前图</Badge>}
+                </>
+              }
+              title={<BeatmapTitle beatmapId={Number(item.beatmap_id)} />}
+              stats={<BeatmapStats beatmapId={Number(item.beatmap_id)} />}
+              pills={
+                <>
+                  <span className="rounded bg-(--pc-paper) px-1.5 py-0.5">
+                    ID {item.beatmap_id}
+                  </span>
+                  <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
+                    必选
+                    {item.required_mods.length > 0 ? (
+                      item.required_mods.map((m) => (
+                        <ModBadge key={m.acronym} acronym={m.acronym} iconOnly />
+                      ))
+                    ) : (
+                      <span>无</span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
+                    允许
+                    {item.allowed_mods.length > 0 ? (
+                      item.allowed_mods.map((m) => (
+                        <ModBadge key={m.acronym} acronym={m.acronym} iconOnly />
+                      ))
+                    ) : (
+                      <span>无</span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1 rounded bg-(--pc-paper) px-1.5 py-0.5">
+                    Freestyle
+                    {item.freestyle ? (
+                      <Check className="h-3.5 w-3.5 text-pc-teal" />
+                    ) : (
+                      <X className="h-3.5 w-3.5 text-pc-primary" />
+                    )}
+                  </span>
+                </>
+              }
+              actions={
                 <Button
                   variant="outline"
                   size="sm"
@@ -374,8 +339,8 @@ export default function MapQueuePanel({ room }: MapQueuePanelProps) {
                 >
                   <Pencil className="h-3.5 w-3.5" /> 编辑
                 </Button>
-              </div>
-            </div>
+              }
+            />
           ))}
           {items.length === 0 && (
             <p className="py-6 text-center text-sm text-(--pc-faint)">

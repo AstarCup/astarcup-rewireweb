@@ -11,6 +11,7 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
+import { useStoredState } from "@/hooks/useStoredState";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { api, qs } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -34,20 +35,13 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useCrudDelete } from "@/hooks/useCrudDelete";
+import { useAudioContext } from "@/hooks/useAudioContext";
 
 import { cn, fmt } from "@/lib/utils";
+import { groupMaps, modFilterOptions as buildModFilterOptions } from "@/lib/mappool";
 import {
-  MODS_ORDER,
   CATEGORY_OPTIONS,
   CATEGORY_LABEL,
   seasonLabel,
@@ -57,25 +51,45 @@ import type {
   MapSelection,
   BeatmapInfo,
   MapComment,
-  ModStatsResult,
   StaffStats,
+  SeasonMappoolStat,
 } from "@/lib/types";
 
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { modBase, buildModRawJson } from "@/lib/mods";
-import { StageStatCard, STAT_FIELDS } from "./mappool/stats";
+import { modBase } from "@/lib/mods";
+import { StageStatCard } from "./mappool/stats";
 import { CommentDialog, BatchApproveDialog, AdjustStatsDialog } from "./mappool/dialogs";
-import ModPositionPicker from "./mappool/ModPositionPicker";
-import ModPicker from "@/components/referee/ModPicker";
-import type { RefMod } from "@/lib/ref";
-import ModToggle from "./mappool/ModToggle";
-import { groupMaps } from "./mappool/helpers";
+import { MapMetaFields, MapModStatsFields } from "./mappool/MapFormFields";
+import { useMapStatsForm } from "./mappool/useMapStatsForm";
+import { statFormValues } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 // replayviewer-js / jszip 体积较大，只有点封面预览时才加载，避免拖慢选图页首屏
 const AutoReplayDialog = lazy(() => import("./mappool/AutoReplayDialog"));
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
+
+/** 阶段统计列表：悬浮卡与统计弹窗共用（只差容器/空态间距） */
+function StageStatsList({
+  rows,
+  listClassName,
+  emptyClassName,
+}: {
+  rows: SeasonMappoolStat[];
+  listClassName: string;
+  emptyClassName: string;
+}) {
+  return rows.length > 0 ? (
+    <div className={listClassName}>
+      {rows.map((r) => (
+        <StageStatCard key={r.category} row={r} />
+      ))}
+    </div>
+  ) : (
+    <p className={emptyClassName}>暂无该阶段的统计数据</p>
+  );
+}
 
 export default function MapSelectionManagement() {
   const { user, settings } = useApp();
@@ -89,10 +103,8 @@ export default function MapSelectionManagement() {
     }
     return done;
   });
-  const [season, setSeason] = useState<string>(() => localStorage.getItem("mappool_season") ?? "");
-  const [category, setCategory] = useState<string>(
-    () => localStorage.getItem("mappool_category") ?? "qualification",
-  );
+  const [season, setSeason] = useStoredState<string>("mappool_season", "");
+  const [category, setCategory] = useStoredState<string>("mappool_category", "qualification");
   const [modFilter, setModFilter] = useState("全部");
   const [paddingFilter, setPaddingFilter] = useState("全部");
   const [search, setSearch] = useState("");
@@ -135,14 +147,11 @@ export default function MapSelectionManagement() {
     if (init) return;
     const cur = settings?.current_season;
     if (cur && seasonOptions.some((o) => o.value === cur)) {
-      localStorage.setItem("mappool_season", cur);
       setSeason(cur);
     } else if (seasonOptions.length > 0) {
-      const fallback = seasonOptions[seasonOptions.length - 1].value;
-      localStorage.setItem("mappool_season", fallback);
-      setSeason(fallback);
+      setSeason(seasonOptions[seasonOptions.length - 1].value);
     }
-  }, [settings, seasonOptions, init]);
+  }, [settings, seasonOptions, init, setSeason]);
 
   const seasonReady = init || !!settings?.seasons || !!settings?.current_season;
 
@@ -344,20 +353,8 @@ export default function MapSelectionManagement() {
       });
   }, [lazyList]);
 
-  const modFilterOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of data ?? []) {
-      const k = modBase(m);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    return [
-      { key: "全部", label: `全部 (${data?.length ?? 0})` },
-      ...(MODS_ORDER as readonly string[]).map((k) => ({
-        key: k,
-        label: `${k} ${counts.get(k) ?? 0} 张`,
-      })),
-    ];
-  }, [data]);
+  // MOD 筛选：后台文案风格「HD 3 张」
+  const modOptions = useMemo(() => buildModFilterOptions(data ?? [], "count"), [data]);
 
   // 快速跳转：在当前已显示的 MOD 分组之间循环滚动定位（不改筛选）
   const modSections = useMemo(() => groups.map((g) => g.mod), [groups]);
@@ -404,27 +401,11 @@ export default function MapSelectionManagement() {
   const [parseResult, setParseResult] = useState<BeatmapInfo[]>([]);
   const [parseBusy, setParseBusy] = useState(false);
   const [picked, setPicked] = useState("");
-  const [mods, setMods] = useState<string>(MODS_ORDER[0]);
-  const [modPosition, setModPosition] = useState("");
   const [comment, setComment] = useState("");
   const [approved, setApproved] = useState(false);
   const [addSeason, setAddSeason] = useState("");
   const [addCategory, setAddCategory] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
-  const [calcBusy, setCalcBusy] = useState(false);
-  const [modRaw, setModRaw] = useState<RefMod[]>([]);
-  /** 解析出的原始数值（用于和新计算结果对比） */
-  const [baseStats, setBaseStats] = useState<Record<string, string>>({});
-  const [formStats, setFormStats] = useState<Record<string, string>>({
-    star: "",
-    ar: "",
-    cs: "",
-    od: "",
-    hp: "",
-    bpm: "",
-    length: "",
-    maxCombo: "",
-  });
 
   const parseUrl = async () => {
     if (!bmUrl.trim()) return;
@@ -444,6 +425,22 @@ export default function MapSelectionManagement() {
   };
 
   const pickedInfo = parseResult.find((p) => String(p.id) === picked);
+  const getAddBeatmap = useCallback(() => pickedInfo ?? null, [pickedInfo]);
+  const {
+    stats: formStats,
+    setStats: setFormStats,
+    baseStats,
+    calcBusy,
+    modGroup: mods,
+    modPosition,
+    setModPosition,
+    modRaw,
+    init: initStats,
+    reset: resetStats,
+    calculateModStats,
+    applyModGroup,
+    applyModsRaw,
+  } = useMapStatsForm(getAddBeatmap);
   /** 谱面信息必须有效（有 id / 标题 / 版本），且属性不能全空 */
   const beatmapReady =
     !!pickedInfo &&
@@ -452,22 +449,11 @@ export default function MapSelectionManagement() {
     !!pickedInfo.version?.trim() &&
     Object.values(formStats).some((v) => v.trim() !== "");
 
-  // 选中难度时用解析结果初始化表单参数
+  // 选中难度时用解析结果初始化表单参数（同时作为对比基线）
   useEffect(() => {
     if (!pickedInfo) return;
-    const initial = {
-      star: pickedInfo.star_rating != null ? fmt(pickedInfo.star_rating, 2) : "",
-      ar: pickedInfo.ar != null ? fmt(pickedInfo.ar, 2) : "",
-      cs: pickedInfo.cs != null ? fmt(pickedInfo.cs, 2) : "",
-      od: pickedInfo.od != null ? fmt(pickedInfo.od, 2) : "",
-      hp: pickedInfo.hp != null ? fmt(pickedInfo.hp, 2) : "",
-      bpm: pickedInfo.bpm != null ? fmt(pickedInfo.bpm, 2) : "",
-      length: pickedInfo.total_length != null ? fmt(pickedInfo.total_length, 0) : "",
-      maxCombo: pickedInfo.maxCombo != null ? fmt(pickedInfo.maxCombo, 0) : "",
-    };
-    setFormStats(initial);
-    setBaseStats(initial);
-  }, [pickedInfo]);
+    initStats(pickedInfo);
+  }, [pickedInfo, initStats]);
 
   // 解析后即时重复检测：相同 BID / SID / 歌曲名，并标出重复项已存在的位置（赛季 + 阶段）
   const duplicateInfo = useMemo(() => {
@@ -498,44 +484,7 @@ export default function MapSelectionManagement() {
     return parts.join("，");
   }, [pickedInfo, data, settings]);
 
-  // 自动重算：切换 MOD / DT 倍率输入完成时调用。
-  // 允许显式传入当次的 mods / 倍率，避免 React setState 尚未生效导致拿到旧值。
-  const calcSeq = useRef(0);
-  const calculateModStats = async (opts?: { modsRaw?: RefMod[] }) => {
-    if (!pickedInfo) return;
-    // 数值一律以 MOD选择器（RefMod[]）为准，不再用 MOD组字符串。
-    const reqRaw = opts?.modsRaw ?? modRaw;
-    const seq = ++calcSeq.current;
-    setCalcBusy(true);
-    const res = await api.post<ModStatsResult>("/api/beatmaps/mod-stats", {
-      beatmap: pickedInfo,
-      mods: reqRaw,
-    });
-    if (seq !== calcSeq.current) return; // 已有更新的请求，丢弃旧结果
-    setCalcBusy(false);
-    if (res.ok) {
-      const s = res.data.modStats;
-      // JS 浮点运算会带出很长的尾数（如 6.008360000000001），统一格式化后回填
-      setFormStats({
-        star: fmt(s.starRating, 2),
-        ar: fmt(s.ar, 2),
-        cs: fmt(s.cs, 2),
-        od: fmt(s.od, 2),
-        hp: fmt(s.hp, 2),
-        bpm: fmt(s.bpm, 2),
-        length: fmt(s.totalLength, 0),
-        maxCombo: fmt(s.maxCombo, 0),
-      });
-    }
-  };
-
-  // MOD 切换：给 MOD选择器填入默认配置，非 LZ / TB 自动重算
-  const handleModChange = (v: string) => {
-    setMods(v);
-    const nextRaw = buildModRawJson(v);
-    setModRaw(nextRaw);
-    if (v !== "LZ" && v !== "TB") void calculateModStats({ modsRaw: nextRaw });
-  };
+  // 自动重算与 MOD 组切换逻辑见 useMapStatsForm（添加 / 调整两个弹窗共用）
 
   const addSelection = async () => {
     if (!addSeason || !addCategory) {
@@ -551,7 +500,6 @@ export default function MapSelectionManagement() {
       return;
     }
     setBusy("add");
-    const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
     const res = await api.post("/api/map-selections", {
       selectedBy: user?.osuId ?? "",
       url: pickedInfo.url ?? bmUrl,
@@ -560,16 +508,7 @@ export default function MapSelectionManagement() {
       modPosition: modPosition ? Number(modPosition) : null,
       comment: comment || null,
       approved,
-      moddedStats: {
-        ar: num(formStats.ar),
-        cs: num(formStats.cs),
-        od: num(formStats.od),
-        hp: num(formStats.hp),
-        bpm: num(formStats.bpm),
-        totalLength: num(formStats.length),
-        maxCombo: num(formStats.maxCombo),
-        starRating: num(formStats.star),
-      },
+      moddedStats: statFormValues(formStats, undefined),
       beatmapId: pickedInfo.id,
       beatmapsetId: pickedInfo.beatmapsetId,
       season: addSeason || null,
@@ -615,18 +554,14 @@ export default function MapSelectionManagement() {
     [load, toast],
   );
 
-  const removeMap = async (m: MapSelection) => {
-    setBusy(`delete-${m.id}`);
-    const res = await api.delete(`/api/map-selections/${m.id}`);
-    setBusy("");
-    setDeleteTarget(null);
-    if (res.ok) {
-      toast({ title: "选图已删除" });
+  const { busy: deleteBusy, remove: removeMap } = useCrudDelete({
+    endpoint: (id) => `/api/map-selections/${id}`,
+    okTitle: "选图已删除",
+    failTitle: "删除失败",
+    onDeleted: () => {
       void load();
-    } else {
-      toast({ variant: "destructive", title: "删除失败" });
-    }
-  };
+    },
+  });
 
   const confirmBulkApprove = async () => {
     if (selectedIds.size === 0) return;
@@ -670,19 +605,16 @@ export default function MapSelectionManagement() {
   const [deleteTarget, setDeleteTarget] = useState<MapSelection | null>(null);
   const [previewTarget, setPreviewTarget] = useState<MapSelection | null>(null);
   // AudioContext 必须在用户点击封面的手势里创建，否则会被自动播放策略拦住。
+  // useAudioContext 复用单例并负责 resume；这里保留 ref 仅用于卸载时关闭。
+  const ensureAudioContext = useAudioContext();
   const previewCtxRef = useRef<AudioContext | null>(null);
-  const onPreview = useCallback((m: MapSelection) => {
-    try {
-      // 复用同一个 AudioContext：解码后的皮肤与音频 buffer 绑定 ctx，可跨预览命中缓存
-      if (!previewCtxRef.current || previewCtxRef.current.state === "closed") {
-        previewCtxRef.current = new AudioContext();
-      }
-      void previewCtxRef.current.resume();
-    } catch {
-      previewCtxRef.current = null;
-    }
-    setPreviewTarget(m);
-  }, []);
+  const onPreview = useCallback(
+    (m: MapSelection) => {
+      previewCtxRef.current = ensureAudioContext();
+      setPreviewTarget(m);
+    },
+    [ensureAudioContext],
+  );
   useEffect(
     () => () => {
       previewCtxRef.current?.close().catch(() => {});
@@ -727,19 +659,9 @@ export default function MapSelectionManagement() {
             if (o) {
               setAddSeason(seasonOptions[seasonOptions.length - 1]?.value ?? "");
             } else {
-              setModRaw([]);
+              resetStats();
               setAddSeason("");
               setMapType("normal");
-              setFormStats({
-                star: "",
-                ar: "",
-                cs: "",
-                od: "",
-                hp: "",
-                bpm: "",
-                length: "",
-                maxCombo: "",
-              });
             }
           }}
         >
@@ -752,55 +674,16 @@ export default function MapSelectionManagement() {
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
             </DialogHeader>
             <div className="grid min-w-0 grid-cols-1 gap-3 overflow-x-hidden overflow-y-auto pr-1 max-h-[62vh] max-[767px]:max-h-none max-[767px]:overflow-visible max-[767px]:pr-0">
-              {/* 移动端单列，彻底避免 Select 被挤到屏幕外 */}
-              <div className="grid min-w-0 grid-cols-1 gap-3 min-[768px]:grid-cols-3">
-                <div className="grid min-w-0 gap-1.5">
-                  <Label>赛季</Label>
-                  <Select value={addSeason} onValueChange={setAddSeason}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="选择赛季" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {seasonOptions.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid min-w-0 gap-1.5">
-                  <Label>阶段</Label>
-                  <Select value={addCategory} onValueChange={setAddCategory}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="选择阶段" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORY_OPTIONS.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
-                          {o.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid min-w-0 gap-1.5">
-                  <Label>类型</Label>
-                  <Select
-                    value={mapType}
-                    onValueChange={(v) => setMapType(v as "normal" | "original" | "custom")}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="normal">普通谱面</SelectItem>
-                      <SelectItem value="original">原创图</SelectItem>
-                      <SelectItem value="custom">定制图</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+              <MapMetaFields
+                seasonOptions={seasonOptions}
+                season={addSeason}
+                onSeason={setAddSeason}
+                category={addCategory}
+                onCategory={setAddCategory}
+                mapType={mapType}
+                onMapType={setMapType}
+                selectTriggerClassName="w-full"
+              />
               {(!addSeason || !addCategory) && (
                 <p className="text-xs font-bold text-pc-primary">请先选择赛季和阶段</p>
               )}
@@ -877,65 +760,20 @@ export default function MapSelectionManagement() {
                 </p>
               )}
               {pickedInfo && (
-                <div className="grid grid-cols-1 gap-3 min-[768px]:grid-cols-2">
-                  <div className="grid min-w-0 gap-1.5">
-                    <Label>MOD组</Label>
-                    <ModToggle value={mods} onChange={handleModChange} loading={calcBusy} />
-                  </div>
-                  <div className="grid min-w-0 gap-1.5">
-                    <Label>MOD位</Label>
-                    <ModPositionPicker value={modPosition} onChange={setModPosition} />
-                  </div>
-                </div>
-              )}
-              {pickedInfo && (
-                <div className="grid min-w-0 gap-1.5">
-                  <Label>MOD选择器</Label>
-                  <ModPicker
-                    value={modRaw}
-                    onChange={(next) => {
-                      setModRaw(next);
-                      void calculateModStats({ modsRaw: next });
-                    }}
-                  />
-                </div>
-              )}
-              {pickedInfo && (
-                <div className="grid min-w-0 grid-cols-2 gap-1.5 min-[768px]:grid-cols-4">
-                  {(["cs", "ar", "od", "hp", "length", "maxCombo", "bpm", "star"] as const).map(
-                    (key) => {
-                      const field = STAT_FIELDS.find((f) => f.key === key)!;
-                      return (
-                        <label
-                          key={key}
-                          className="block min-w-0 rounded-lg bg-(--pc-border)/40 px-2 py-1.5"
-                        >
-                          <span className="flex items-center justify-between gap-1 text-left text-[10px] leading-none text-(--pc-faint)">
-                            {field.label}
-                            {baseStats[key] && baseStats[key] !== formStats[key] && (
-                              <span className="shrink-0 font-bold text-pc-primary">
-                                {baseStats[key]} → {formStats[key] || "-"}
-                              </span>
-                            )}
-                          </span>
-                          <input
-                            aria-label={field.label}
-                            type="number"
-                            step="any"
-                            value={formStats[key]}
-                            onChange={(e) => setFormStats((s) => ({ ...s, [key]: e.target.value }))}
-                            className={cn(
-                              "mt-1 block w-full min-w-0 border-0 bg-transparent p-0 text-right font-sans text-sm font-bold leading-none text-(--pc-ink) outline-none focus:border-0 focus:shadow-none",
-                              baseStats[key] &&
-                                baseStats[key] !== formStats[key] &&
-                                "text-pc-primary",
-                            )}
-                          />
-                        </label>
-                      );
-                    },
-                  )}
-                </div>
+                <MapModStatsFields
+                  modGroup={mods}
+                  onModGroup={applyModGroup}
+                  modPosition={modPosition}
+                  onModPosition={setModPosition}
+                  modRaw={modRaw}
+                  onModRaw={applyModsRaw}
+                  stats={formStats}
+                  baseStats={baseStats}
+                  onStatChange={(key, value) =>
+                    setFormStats((s) => ({ ...s, [key]: value }))
+                  }
+                  showCalcLoading={calcBusy}
+                />
               )}
               <div className="grid gap-1.5">
                 <Label>备注</Label>
@@ -1018,10 +856,7 @@ export default function MapSelectionManagement() {
             <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
             <Select
               value={season}
-              onValueChange={(v) => {
-                localStorage.setItem("mappool_season", v);
-                setSeason(v);
-              }}
+              onValueChange={(v) => setSeason(v)}
             >
               <SelectTrigger className="min-w-0 w-full sm:w-32">
                 <SelectValue placeholder="全部" />
@@ -1040,10 +875,7 @@ export default function MapSelectionManagement() {
             <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
             <Select
               value={category}
-              onValueChange={(v) => {
-                localStorage.setItem("mappool_category", v);
-                setCategory(v);
-              }}
+              onValueChange={(v) => setCategory(v)}
             >
               <SelectTrigger className="min-w-0 w-full sm:w-28">
                 <SelectValue />
@@ -1065,7 +897,7 @@ export default function MapSelectionManagement() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {modFilterOptions.map((o) => (
+                {modOptions.map((o) => (
                   <SelectItem key={o.key} value={o.key}>
                     {o.label}
                   </SelectItem>
@@ -1125,15 +957,11 @@ export default function MapSelectionManagement() {
             </Button>
           </HoverCardTrigger>
           <HoverCardContent side="bottom" align="end" className="w-auto p-0">
-            {statRows.length > 0 ? (
-              <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3">
-                {statRows.map((r) => (
-                  <StageStatCard key={r.category} row={r} />
-                ))}
-              </div>
-            ) : (
-              <p className="p-4 text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
-            )}
+            <StageStatsList
+              rows={statRows}
+              listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto p-3"
+              emptyClassName="p-4 text-xs text-(--pc-faint)"
+            />
           </HoverCardContent>
         </HoverCard>
       </div>
@@ -1147,9 +975,7 @@ export default function MapSelectionManagement() {
       </div>
 
       {filtered.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--pc-faint)">
-          {data.length === 0 ? "暂无选图" : "没有符合筛选条件的选图"}
-        </p>
+        <EmptyHint>{data.length === 0 ? "暂无选图" : "没有符合筛选条件的选图"}</EmptyHint>
       ) : view === "table" ? (
         <MapTableView groups={groups} commentsByMap={commentsByMap} actions={viewActions} />
       ) : (
@@ -1181,30 +1007,21 @@ export default function MapSelectionManagement() {
         busy={busy === "bulk"}
       />
 
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除选图</AlertDialogTitle>
-            <AlertDialogDescription>
-              确定删除「
-              {[deleteTarget?.artist, deleteTarget?.title].filter(Boolean).join(" - ") ||
-                deleteTarget?.version ||
-                "该选图"}
-              」吗？此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy.startsWith("delete-")}>取消</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => deleteTarget && void removeMap(deleteTarget)}
-              disabled={busy.startsWith("delete-")}
-            >
-              {busy.startsWith("delete-") ? "删除中…" : "确认删除"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="删除选图"
+        description={`确定删除「${
+          [deleteTarget?.artist, deleteTarget?.title].filter(Boolean).join(" - ") ||
+          deleteTarget?.version ||
+          "该选图"
+        }」吗？此操作不可撤销。`}
+        busy={deleteBusy !== null}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          void removeMap(deleteTarget.id).then(() => setDeleteTarget(null));
+        }}
+      />
 
       <CommentDialog
         open={!!commentTarget}
@@ -1247,13 +1064,11 @@ export default function MapSelectionManagement() {
               {season ? `赛季 ${seasonLabel(settings, season)}` : "全部赛季"} 图池统计数据
             </DialogDescription>
           </DialogHeader>
-          <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto">
-            {statRows.length > 0 ? (
-              statRows.map((r) => <StageStatCard key={r.category} row={r} />)
-            ) : (
-              <p className="py-4 text-center text-xs text-(--pc-faint)">暂无该阶段的统计数据</p>
-            )}
-          </div>
+          <StageStatsList
+            rows={statRows}
+            listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto"
+            emptyClassName="py-4 text-center text-xs text-(--pc-faint)"
+          />
         </DialogContent>
       </Dialog>
 

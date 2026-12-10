@@ -1,18 +1,11 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  BookOpen,
-  CalendarDays,
-  Home,
   LogIn,
   LogOut,
-  Map as MapIcon,
   Menu,
-  MessageCircle,
-  Newspaper,
   ShieldCheck,
-  Trophy,
   User,
-  Users,
+  type LucideIcon,
 } from "lucide-react";
 import Logo from "./Logo";
 import MessageCenter from "./MessageCenter";
@@ -20,6 +13,7 @@ import ThemeToggle from "./ThemeToggle";
 import { useApp } from "@/lib/app-context";
 import UserAvatar from "@/components/UserAvatar";
 import { site } from "@/lib/site";
+import { NAV_ITEMS } from "@/lib/nav";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,18 +37,6 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
-/** 导航项：桌面顶栏链接与移动端抽屉卡片共用一份数据 */
-const LINKS = [
-  { to: "/", label: "首页", Icon: Home, color: "text-pc-primary" },
-  { to: "/news", label: "资讯", Icon: Newspaper, color: "text-pc-yellow" },
-  { to: "/guide", label: "手册", Icon: BookOpen, color: "text-pc-blue" },
-  { to: "/schedule", label: "赛程", Icon: CalendarDays, color: "text-pc-teal" },
-  { to: "/mappool", label: "图池", Icon: MapIcon, color: "text-pc-primary" },
-  { to: "/registrations", label: "选手", Icon: Users, color: "text-pc-teal" },
-  { to: "/photos", label: "历届", Icon: Trophy, color: "text-pc-yellow" },
-  { to: "/contact", label: "联系我们", Icon: MessageCircle, color: "text-pc-primary" },
-];
-
 /** 抽屉里的卡片式入口（图标在上、文字在下） */
 const CARD_CLASS =
   "h-auto flex-col items-start gap-2 overflow-visible rounded-2xl px-3 py-3 " +
@@ -72,7 +54,7 @@ function NavCard({
 }: {
   to: string;
   label: string;
-  Icon: typeof Home;
+  Icon: LucideIcon;
   color: string;
   active: boolean;
   onClick: () => void;
@@ -130,7 +112,7 @@ function MobileNav() {
           <SidebarGroupContent>
             {/* 双列卡片网格，替代竖排列表 */}
             <SidebarMenu className="grid grid-cols-2 gap-2">
-              {LINKS.map((l, i) => (
+              {NAV_ITEMS.map((l, i) => (
                 <NavCard
                   key={l.to}
                   to={l.to}
@@ -139,7 +121,7 @@ function MobileNav() {
                   color={l.color}
                   active={isActive(l.to)}
                   onClick={close}
-                  wide={i === LINKS.length - 1 && LINKS.length % 2 === 1}
+                  wide={i === NAV_ITEMS.length - 1 && NAV_ITEMS.length % 2 === 1}
                 />
               ))}
             </SidebarMenu>
@@ -279,7 +261,7 @@ export default function Navbar() {
           </div>
 
           <div className="hidden items-center gap-0.5 xl:flex 2xl:gap-1">
-            {LINKS.map((l) => (
+            {NAV_ITEMS.map((l) => (
               <NavLink
                 key={l.to}
                 to={l.to}

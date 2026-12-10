@@ -16,6 +16,7 @@ import {
   type Team,
 } from "@/lib/ref";
 import type { MatchTimer } from "@/components/referee/useMatchTimer";
+import { parseMpCommand } from "@/components/referee/shared";
 
 export interface ChatCommandContext {
   room: RefRoomState;
@@ -50,11 +51,9 @@ export async function runChatInput(raw: string, ctx: ChatCommandContext): Promis
     if (!res.ok) fail(res.error.message);
     return true;
   }
-  if (!/^!mp(\s|$)/i.test(trimmed)) return false;
-
-  const parts = trimmed.slice(4).trim().split(/\s+/);
-  const cmd = (parts[0] ?? "").toLowerCase();
-  const args = parts.slice(1);
+  const parsed = parseMpCommand(trimmed);
+  if (!parsed) return false;
+  const { cmd, args } = parsed;
   if (!cmd) {
     onSystem(HELP_TEXT);
     return true;

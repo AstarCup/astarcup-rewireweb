@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStoredState } from "@/hooks/useStoredState";
 
 /** 播报节点（与 apl-ref index.js 的 informTimes 一致） */
 const ANNOUNCE_AT = [30, 15, 10, 5];
@@ -9,24 +10,6 @@ const TIMER_KEY = "ref:matchTimer";
 interface SavedTimer {
   total: number;
   endsAt: number;
-}
-
-function loadSavedTimer(): SavedTimer | null {
-  try {
-    const raw = sessionStorage.getItem(TIMER_KEY);
-    return raw ? (JSON.parse(raw) as SavedTimer) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveTimer(t: SavedTimer | null) {
-  try {
-    if (t) sessionStorage.setItem(TIMER_KEY, JSON.stringify(t));
-    else sessionStorage.removeItem(TIMER_KEY);
-  } catch {
-    /* 隐私模式忽略 */
-  }
 }
 
 function remainingText(seconds: number): string {
@@ -62,6 +45,10 @@ export function useMatchTimer(
   const sendRef = useRef(send);
   sendRef.current = send;
 
+  const [savedTimer, setSavedTimer] = useStoredState<SavedTimer | null>(TIMER_KEY, null, {
+    storage: typeof window === "undefined" ? undefined : sessionStorage,
+    json: true,
+  });
   const [total, setTotal] = useState<number | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const deadlineRef = useRef(0);
@@ -96,7 +83,7 @@ export function useMatchTimer(
         clearTick();
         setTotal(null);
         setRemaining(null);
-        saveTimer(null);
+        setSavedTimer(null);
         return;
       }
       if (!announcedRef.current.has(left) && (ANNOUNCE_AT.includes(left) || left % 60 === 0)) {
@@ -104,7 +91,7 @@ export function useMatchTimer(
         say(`The countdown has ${remainingText(left)}`);
       }
     }, 250);
-  }, [clearTick, say]);
+  }, [clearTick, say, setSavedTimer]);
 
   const start = useCallback(
     (seconds: number) => {
@@ -116,11 +103,11 @@ export function useMatchTimer(
       setRemaining(whole);
       // 起始值本身不当作节点播报，避免刚发完 "Started..." 又补一条
       announcedRef.current.add(whole);
-      saveTimer({ total: whole, endsAt: deadlineRef.current });
+      setSavedTimer({ total: whole, endsAt: deadlineRef.current });
       say(`Started a countdown for ${whole} seconds`);
       runTicking();
     },
-    [clearTick, say, runTicking],
+    [clearTick, say, runTicking, setSavedTimer],
   );
 
   const stop = useCallback(
@@ -129,19 +116,19 @@ export function useMatchTimer(
       clearTick();
       setTotal(null);
       setRemaining(null);
-      saveTimer(null);
+      setSavedTimer(null);
       if (announce && wasRunning) say("Countdown aborted");
     },
-    [clearTick, say],
+    [clearTick, say, setSavedTimer],
   );
 
   // 挂载时恢复进行中的倒计时（刷新 / 切 Tab 后重进）
   useEffect(() => {
-    const saved = loadSavedTimer();
+    const saved = savedTimer;
     if (!saved) return;
     const leftMs = saved.endsAt - Date.now();
     if (leftMs <= 0) {
-      saveTimer(null);
+      setSavedTimer(null);
       return;
     }
     const left = Math.ceil(leftMs / 1000);

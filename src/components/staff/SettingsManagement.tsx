@@ -51,15 +51,16 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { REG_STATUS_LABEL, REG_STATUS_VARIANT } from "@/lib/types";
+import { useObjectState } from "@/hooks/useObjectState";
+import { STAGE_TO_CATEGORY, CATEGORY_LABEL, REG_STATUS_LABEL, REG_STATUS_VARIANT } from "@/lib/types";
 import type { Settings, AdminUserStub } from "@/lib/types";
 
-interface FormState {
+type FormState = {
   tournament_name: string;
   current_season_stage: string;
   min_pp_for_registration: string;
   max_pp_for_registration: string;
-}
+};
 
 interface SeasonRow {
   id: string;
@@ -79,14 +80,11 @@ const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
   finished: "outline",
 };
 
-const STAGE_OPTIONS: { value: string; label: string }[] = [
-  { value: "qua", label: "QUA" },
-  { value: "ro16", label: "RO16" },
-  { value: "qf", label: "QF" },
-  { value: "sf", label: "SF" },
-  { value: "f", label: "F" },
-  { value: "gf", label: "GF" },
-];
+/** 阶段短码 / 标签由共享阶段表派生（短码是设置里的存储值） */
+const STAGE_OPTIONS = Object.entries(STAGE_TO_CATEGORY).map(([value, category]) => ({
+  value,
+  label: CATEGORY_LABEL[category] ?? category,
+}));
 
 function str(v: unknown): string {
   return v == null ? "" : String(v);
@@ -230,7 +228,7 @@ function StageCombobox({ value, onChange }: { value: string; onChange: (v: strin
 
 export default function SettingsManagement() {
   const { data, loading, error, load } = useFetch<Settings>(() => api.get("/api/settings"));
-  const [form, setForm] = useState<FormState>({
+  const [form, setForm, setFormField] = useObjectState<FormState>({
     tournament_name: "",
     current_season_stage: "",
     min_pp_for_registration: "",
@@ -281,7 +279,7 @@ export default function SettingsManagement() {
       useGv0 !== (String(data.use_gv0 ?? false) === "true"));
 
   const setField = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+    setFormField(k)(e.target.value);
 
   const updateSeason = (index: number, patch: Partial<SeasonRow>) =>
     setSeasons((list) => list.map((s, i) => (i === index ? { ...s, ...patch } : s)));

@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { FilterTabs } from "@/components/ui/FilterTabs";
 import { EmptyState } from "@/components/paper/paper";
+import UserAvatar from "@/components/UserAvatar";
 import winnersJson from "@/data/winners.json";
-import { osuAvatarUrl } from "@/lib/utils";
 
 interface WinnerCard {
   id: string;
@@ -57,15 +57,13 @@ export default function PhotosPage() {
     <div>
       <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
         <div className="mb-8 flex flex-wrap items-center gap-2 md:mb-10 md:gap-3">
-          {seasons.map((se) => (
-            <Button
-              key={se}
-              variant={season === se ? "primary" : "outline"}
-              onClick={() => setSeason(se)}
-            >
-              {se.toUpperCase()}
-            </Button>
-          ))}
+          {/* 原 season tab 为默认尺寸按钮，用任意变体保持 FilterTabs 内按钮尺寸不变 */}
+          <FilterTabs
+            options={seasons.map((se) => ({ value: se, label: se.toUpperCase() }))}
+            value={season}
+            onChange={setSeason}
+            className="[&_button]:h-10 [&_button]:rounded-xl [&_button]:px-6 [&_button]:py-3 [&_button]:text-sm"
+          />
           <span className="text-sm text-(--pc-faint)">当前赛季：{season.toUpperCase()}</span>
         </div>
 
@@ -75,25 +73,20 @@ export default function PhotosPage() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {cards.map((card) => {
               const frame = FRAMES[card.frameStyle] ?? "bg-(--pc-white)";
-              const avatar = card.avatarUrl || osuAvatarUrl(card.osuId);
               return (
                 <div
                   key={card.id}
                   className={`rounded-2xl p-2 shadow-[4px_4px_0px_rgba(0,0,0,0.08)] ${frame}`}
                 >
                   <Card className="flex flex-col items-center p-6 text-center">
-                    {avatar ? (
-                      <img
-                        src={avatar}
-                        alt={card.playerName}
-                        loading="lazy"
-                        className="h-20 w-20 rounded-full border-2 border-(--pc-border) object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-(--pc-border) bg-(--pc-paper) font-bold text-2xl text-(--pc-faint)">
-                        {card.playerName.slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
+                    <UserAvatar
+                      username={card.playerName}
+                      avatarUrl={card.avatarUrl}
+                      osuId={card.osuId}
+                      className="h-20 w-20 rounded-full border-2 border-(--pc-border) object-cover"
+                      fallbackClassName="bg-(--pc-paper) font-bold text-2xl text-(--pc-faint)"
+                      uppercase
+                    />
                     <div className="mt-4 text-sm font-bold text-(--pc-faint)">
                       {rankLabels[card.rank] ?? `第 ${card.rank} 名`}
                     </div>

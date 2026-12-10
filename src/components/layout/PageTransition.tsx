@@ -2,6 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { useLocation, useOutlet } from "react-router-dom";
 import { gsap } from "gsap";
 import Logo from "@/components/layout/Logo";
+import { pageTitle } from "@/lib/nav";
 
 /** 页面内容真正切换上屏的那一刻派发（ScrollToTop 等在此时才滚动，避免旧页面提前跳动） */
 export const PAGE_SWAP_EVENT = "astarcup:page-swap";
@@ -184,27 +185,7 @@ function startBootImageTracking(): BootRun {
   return bootRun;
 }
 
-/** 路由 → 幕布上展示的下一个页面名（超大描边字） */
-const PAGE_TITLES: Array<[RegExp, string]> = [
-  [/^\/$/, "首页"],
-  [/^\/news(\/|$)/, "资讯"],
-  [/^\/guide(\/|$)/, "手册"],
-  [/^\/schedule(\/|$)/, "赛程"],
-  [/^\/mappool(\/|$)/, "图池"],
-  [/^\/registrations(\/|$)/, "选手"],
-  [/^\/photos(\/|$)/, "历届"],
-  [/^\/contact(\/|$)/, "联系我们"],
-  [/^\/register(\/|$)/, "报名"],
-  [/^\/bind(\/|$)/, "绑定"],
-  [/^\/player-info(\/|$)/, "个人中心"],
-];
-
-function titleFor(pathname: string): string {
-  for (const [pattern, title] of PAGE_TITLES) {
-    if (pattern.test(pathname)) return title;
-  }
-  return "404";
-}
+// 路由 → 幕布标题统一由 lib/nav 的 pageTitle() 提供（与顶栏导航共用元数据）
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -250,7 +231,7 @@ export default function PageTransition() {
   const [displayed, setDisplayed] = useState<Displayed>({
     node: outlet,
     path: pathname,
-    title: titleFor(pathname),
+    title: pageTitle(pathname),
   });
   const [swapId, setSwapId] = useState(0);
 
@@ -393,7 +374,7 @@ export default function PageTransition() {
 
   // ---- 渲染期处理路由变化（调用 setState 后 React 立即重渲染再 commit，中间结果不会上屏） ----
   if (displayed.path !== pathname) {
-    const nextTitle = titleFor(pathname);
+    const nextTitle = pageTitle(pathname);
     if (prefersReducedMotion()) {
       // 减少动态效果：无幕布动画，直接切换内容
       setDisplayed({ node: outlet, path: pathname, title: nextTitle });

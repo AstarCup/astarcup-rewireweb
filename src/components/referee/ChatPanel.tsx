@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, Bot, Loader2, Send } from "lucide-react";
 import type { ChatLine, RefRoomState } from "@/lib/ref";
 import { cn, osuAvatarUrl } from "@/lib/utils";
+import { statusMeta } from "@/lib/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,15 +14,6 @@ import {
   MessageGroup,
   MessageHeader,
 } from "@/components/ui/message";
-
-const matchStatusMeta: Record<
-  RefRoomState["status"],
-  { label: string; variant: "teal" | "yellow" | "primary" }
-> = {
-  Idle: { label: "空闲", variant: "teal" },
-  Playing: { label: "比赛中", variant: "yellow" },
-  Aborted: { label: "已中止", variant: "primary" },
-};
 
 interface ChatPanelProps {
   lines: ChatLine[];
@@ -108,7 +100,7 @@ export default function ChatPanel({
     setText("");
   };
 
-  const status = matchStatusMeta[matchStatus];
+  const status = statusMeta("match", matchStatus);
 
   return (
     <Card>

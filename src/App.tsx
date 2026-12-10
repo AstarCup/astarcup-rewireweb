@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "@/components/ui/toast";
 import ScrollToTop from "@/components/layout/ScrollToTop";
 import PageTransition from "@/components/layout/PageTransition";
+import { useStoredState } from "@/hooks/useStoredState";
 import BackToTop from "@/components/layout/BackToTop";
 import CursorToggle from "@/components/layout/CursorToggle";
 import OsuCursor from "@/components/effects/OsuCursor";
@@ -48,30 +49,23 @@ function PublicLayout() {
 
 const CURSOR_KEY = "osu-cursor-enabled";
 
-/** 默认关闭自定义光标，用户主动打开后再记进 localStorage */
-function readCursorEnabled(): boolean {
+/** 默认关闭自定义光标，用户主动打开后再记进 localStorage（不可用时回退内存状态） */
+const cursorStorage = (() => {
   try {
-    return localStorage.getItem(CURSOR_KEY) === "true";
+    return window.localStorage;
   } catch {
-    return false;
+    return undefined;
   }
-}
+})();
 
 export default function App() {
   const { pathname } = useLocation();
-  const [cursorEnabled, setCursorEnabled] = useState(readCursorEnabled);
+  // 保持原有 key 与 "true"/"false" 取值，读写/异常兜底交给共享 hook
+  const [cursorEnabled, setCursorEnabled] = useStoredState<boolean>(CURSOR_KEY, false, {
+    storage: cursorStorage,
+  });
 
-  const toggleCursor = () => {
-    setCursorEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(CURSOR_KEY, String(next));
-      } catch {
-        /* 隐私模式下忽略 */
-      }
-      return next;
-    });
-  };
+  const toggleCursor = () => setCursorEnabled((prev) => !prev);
 
   return (
     <Toaster>

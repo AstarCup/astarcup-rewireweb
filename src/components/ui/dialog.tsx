@@ -3,20 +3,10 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Drawer as DrawerPrimitive } from "vaul";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 
-/** 移动端（<768px）检测：vaul 与 Radix Dialog 共享 primitive / context，
- * 因此只在 Root 与 Content 层切换，Title/Description/Close/Trigger 等调用点无需改动。 */
-function useIsMobile(breakpoint = 768) {
-  const [isMobile, setIsMobile] = React.useState(false);
-  React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const onChange = () => setIsMobile(window.innerWidth < breakpoint);
-    onChange();
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, [breakpoint]);
-  return isMobile;
-}
+/** vaul 与 Radix Dialog 共享 primitive / context，因此只在 Root 与 Content 层
+ * 按 useIsMobile（<768px）切换，Title/Description/Close/Trigger 等调用点无需改动。 */
 
 const DialogRootPrimitive = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -96,6 +86,11 @@ const DialogContent = React.forwardRef<
     </DialogPrimitive.Close>
   );
 
+  // 注意：这里没有抽出与 drawer.tsx 共用的 DrawerContent base。
+  // Dialog 的移动端内容依赖调用点传入的桌面 class 过滤（mobileClassName）、
+  // data-vaul-no-drag 内层滚动区（避免拖拽手势与滚动冲突）、无 X 关闭按钮、
+  // 以及不同的遮罩/描边/阴影/安全区留白；drawer.tsx 的 DrawerContent 是普通底部抽屉，
+  // 结构与此不同。强行共用会把这些差异变成大量 options，风险高于收益，故保留两套标记。
   if (isMobile) {
     return (
       <DrawerPrimitive.Portal>

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/lib/app-context";
-import { useCurrentSeason, useSeasonOptions } from "@/lib/seasons";
+import { useSeasonFilter } from "@/hooks/useSeasonFilter";
 import SeasonSelect from "@/components/staff/SeasonSelect";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
 import { api, qs } from "@/lib/api";
 import { stageLabelOf } from "@/lib/rooms";
-import { formatWallClock, cn, osuAvatarUrl } from "@/lib/utils";
+import { formatWallClock, wallClockParts, cn, osuAvatarUrl } from "@/lib/utils";
 import { SectionTitle, SectionHeader } from "@/components/paper/paper";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -53,10 +54,11 @@ const ROLE_ORDER: StaffRole[] = ["referee", "commentator", "streamer"];
 
 // 比赛时间：日期取 matchDate、时间取 matchTime，按 +8 墙钟展示
 function roomSchedule(room: MatchRoom): string {
-  const naive = (iso?: string | null) =>
-    (iso ?? "").replace(/Z$/, "").replace(/[+-]\d{2}:\d{2}$/, "");
-  const datePart = naive(room.matchDate).slice(0, 10) || naive(room.matchTime).slice(0, 10);
-  const timePart = naive(room.matchTime).slice(11, 16) || "00:00";
+  const date = wallClockParts(room.matchDate ?? room.matchTime);
+  if (!date) return "-";
+  const time = wallClockParts(room.matchTime);
+  const datePart = `${date.year}-${date.month}-${date.day}`;
+  const timePart = time ? `${time.hour}:${time.minute}` : "00:00";
   return formatWallClock(`${datePart}T${timePart}:00+00:00`);
 }
 
@@ -65,19 +67,28 @@ export default function StreamingManagement() {
   // 带赛程返回，用于只展示「已有玩家预约」的房间
   const rooms = useFetch<MatchRoom[]>(() => api.get("/api/rooms" + qs({ withSchedules: true })));
   const assignments = useFetch<StaffRoomAssignment[]>(() => api.get("/api/staff/assignments"));
-  const currentSeason = useCurrentSeason();
-  const [seasonFilter, setSeasonFilter] = useState<string | null>(null);
-  const activeSeason = seasonFilter ?? currentSeason;
-  const seasonOptions = useSeasonOptions((rooms.data ?? []).map((r) => r.season));
+  const {
+    season,
+    setSeason,
+    options: seasonOptions,
+    filtered: seasonFilteredRooms,
+    current: currentSeason,
+    all,
+  } = useSeasonFilter(rooms.data, (r) => r.season);
+  // 默认跟随当前赛季，用户手动切换后保留选择
+  const [seasonPicked, setSeasonPicked] = useState(false);
+  useEffect(() => {
+    if (!seasonPicked && currentSeason) setSeason(currentSeason);
+  }, [currentSeason, seasonPicked, setSeason]);
+  const activeSeason = season === all ? "all" : season;
+  const onSeasonChange = (v: string) => {
+    setSeasonPicked(true);
+    setSeason(v === "all" ? all : v);
+  };
   /** 只展示当前赛季、且已经有玩家预约（存在赛程）的房间 */
   const seasonRooms = useMemo(
-    () =>
-      (rooms.data ?? []).filter(
-        (r) =>
-          (activeSeason === "all" || (r.season ?? "").toLowerCase() === activeSeason) &&
-          (r.schedules?.length ?? 0) > 0,
-      ),
-    [rooms.data, activeSeason],
+    () => seasonFilteredRooms.filter((r) => (r.schedules?.length ?? 0) > 0),
+    [seasonFilteredRooms],
   );
 
   const [applyOpen, setApplyOpen] = useState(false);
@@ -196,7 +207,7 @@ export default function StreamingManagement() {
         <div className="flex items-center gap-2">
           <SeasonSelect
             value={activeSeason}
-            onChange={(v) => setSeasonFilter(v)}
+            onChange={onSeasonChange}
             options={seasonOptions}
             includeAll
             className="w-36"
@@ -274,9 +285,9 @@ export default function StreamingManagement() {
       ) : (
         <div>
           {seasonRooms.length === 0 && (
-            <p className="rounded-2xl bg-(--pc-white) p-6 text-center text-sm text-(--pc-faint) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
+            <EmptyHint className="rounded-2xl bg-(--pc-white) p-6 text-center text-sm text-(--pc-faint) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
               {activeSeason === "all" ? "还没有玩家预约的房间。" : "当前赛季还没有玩家预约的房间。"}
-            </p>
+            </EmptyHint>
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {seasonRooms.map((room) => {
@@ -377,7 +388,7 @@ export default function StreamingManagement() {
 
           <SectionTitle className="mt-8 mb-0">人员安排列表</SectionTitle>
           {list.length === 0 ? (
-            <p className="py-8 text-center text-sm text-(--pc-faint)">暂无安排。</p>
+            <EmptyHint className="py-8">暂无安排。</EmptyHint>
           ) : (
             <div className="mt-4 space-y-3">
               {list.map((a) => {

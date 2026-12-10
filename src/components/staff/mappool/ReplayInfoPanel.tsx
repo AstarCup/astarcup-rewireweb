@@ -2,34 +2,17 @@ import { Circle, Clipboard, Download, Globe, MessageSquare } from "lucide-react"
 import UserAvatar from "@/components/UserAvatar";
 import ModChips from "./ModChips";
 import { MOD_COLORS, modBase, modTextOnPaper } from "@/lib/mods";
-import { fmt, formatDateTime, osuAvatarUrl } from "@/lib/utils";
-import { fmtLength, osuMapUrl, sayobotUrl, starColor } from "./helpers";
+import { formatDateTime, osuAvatarUrl } from "@/lib/utils";
+import { copyText } from "@/lib/notify";
+import { osuMapUrl, sayobotUrl } from "./helpers";
 import type { MapComment, MapSelection } from "@/lib/types";
-
-function statCell(label: string, value: string, color?: string, tint?: string) {
-  return (
-    <div
-      className="rounded-lg bg-(--pc-paper) px-2 py-1.5"
-      style={tint ? { backgroundColor: `color-mix(in srgb, ${tint} 10%, transparent)` } : undefined}
-    >
-      <p className="text-left text-[10px] leading-none text-(--pc-faint)">{label}</p>
-      <p
-        className="mt-1 truncate text-right font-sans text-sm font-bold leading-none"
-        style={{ color: color ?? "var(--pc-ink)" }}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
+import { MapInfo, MapStatsGrid } from "./MapDetailParts";
+import { mapStatCells } from "./mapStatCells";
 
 /** 预览弹窗里视频下方的谱面信息，样式与后台卡片一致 */
 export function ReplayMapInfo({ map }: { map: MapSelection | null }) {
   if (!map) return null;
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
-  const title = [map.artist_unicode || map.artist, map.title_unicode || map.title]
-    .filter(Boolean)
-    .join(" - ");
 
   return (
     <div className="bg-(--pc-white) p-5">
@@ -75,7 +58,7 @@ export function ReplayMapInfo({ map }: { map: MapSelection | null }) {
           </a>
           <button
             type="button"
-            onClick={() => void navigator.clipboard.writeText(String(map.beatmapId))}
+            onClick={() => void copyText(String(map.beatmapId), " BID")}
             title="复制 BID"
             aria-label="复制 BID"
             className="grid h-8 w-8 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
@@ -85,23 +68,16 @@ export function ReplayMapInfo({ map }: { map: MapSelection | null }) {
         </div>
       </div>
 
-      <p className="mt-3 line-clamp-2 text-lg font-bold text-(--pc-ink)">
-        {title || "未知曲目"}
-      </p>
-      <p className="text-sm text-(--pc-faint)">
-        [{map.version}] by {map.creator ?? "-"}
-      </p>
+      <MapInfo
+        map={map}
+        titleClassName="mt-3 line-clamp-2 text-lg font-bold text-(--pc-ink)"
+        metaClassName="text-sm text-(--pc-faint)"
+      />
 
-      <div className="mt-4 grid grid-cols-4 gap-2">
-        {statCell("CS", fmt(map.cs), undefined, modColor)}
-        {statCell("AR", fmt(map.ar), undefined, modColor)}
-        {statCell("OD", fmt(map.od), undefined, modColor)}
-        {statCell("HP", fmt(map.hp), undefined, modColor)}
-        {statCell("时长", fmtLength(map.totalLength), undefined, modColor)}
-        {statCell("MaxCombo", map.maxCombo != null ? String(map.maxCombo) : "-", undefined, modColor)}
-        {statCell("BPM", fmt(map.bpm), undefined, modColor)}
-        {statCell("★", fmt(map.starRating), starColor(map.starRating), modColor)}
-      </div>
+      <MapStatsGrid
+        className="mt-4 grid-cols-4 gap-2"
+        cells={mapStatCells(map, { modColor })}
+      />
 
       <div className="mt-4 flex items-center gap-2">
         {map.selectedByAvatar || osuAvatarUrl(map.selectedBy) ? (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
@@ -19,16 +19,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useCrudDelete } from "@/hooks/useCrudDelete";
+import { useObjectState } from "@/hooks/useObjectState";
 import MarkdownEditor from "@/components/staff/MarkdownEditor";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { NewsDetail, NewsInput, NewsItem, SeasonRule } from "@/lib/types";
@@ -47,6 +40,15 @@ function todayLocal(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 资讯 / 规则列表的空状态纸片（两处文案不同，样式一致） */
+function EmptyCard({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-4 rounded-2xl bg-(--pc-white) p-6 text-sm text-(--pc-slate) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
+      {children}
+    </p>
+  );
 }
 
 /** 标题 → slug；纯中文标题没有 ASCII 字符时退回 news-日期 */
@@ -76,12 +78,12 @@ const DIALOG_HEAD_BAR =
 const DIALOG_BODY = "min-h-0 flex-1 overflow-y-auto px-6 py-5";
 const DIALOG_FOOT = "shrink-0 border-t-2 border-(--pc-border) px-6 py-4";
 
-interface RuleDialogState {
+type RuleDialogState = {
   open: boolean;
   season: string;
   content: string;
   isNew: boolean;
-}
+};
 
 const RULE_DIALOG_CLOSED: RuleDialogState = {
   open: false,
@@ -113,10 +115,17 @@ export default function ContentManagement() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<NewsItem | null>(null);
-  const [delBusy, setDelBusy] = useState(false);
+  const { busy: delBusy, remove: removeNews } = useCrudDelete({
+    endpoint: (id) => `/api/admin/news/${id}`,
+    okTitle: "资讯已删除",
+    failTitle: "删除失败",
+    onDeleted: () => {
+      void refetch();
+    },
+  });
 
   // ---- 规则编辑（全屏弹窗） ----
-  const [ruleDialog, setRuleDialog] = useState<RuleDialogState>(RULE_DIALOG_CLOSED);
+  const [ruleDialog, setRuleDialog] = useObjectState<RuleDialogState>(RULE_DIALOG_CLOSED);
   const [newSeason, setNewSeason] = useState("");
   const [ruleBusy, setRuleBusy] = useState(false);
   const [deleteRuleSeason, setDeleteRuleSeason] = useState<string | null>(null);
@@ -171,20 +180,6 @@ export default function ContentManagement() {
     if (res.ok) {
       toast({ title: editingId === null ? "资讯已创建" : "资讯已更新" });
       setForm(null);
-      void refetch();
-    } else {
-      toast({ variant: "destructive", title: res.error.message });
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDelBusy(true);
-    const res = await api.delete(`/api/admin/news/${deleteTarget.id}`);
-    setDelBusy(false);
-    setDeleteTarget(null);
-    if (res.ok) {
-      toast({ title: "资讯已删除" });
       void refetch();
     } else {
       toast({ variant: "destructive", title: res.error.message });
@@ -270,9 +265,7 @@ export default function ContentManagement() {
       </SectionHeader>
 
       {newsList.length === 0 ? (
-        <p className="mt-4 rounded-2xl bg-(--pc-white) p-6 text-sm text-(--pc-slate) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
-          还没有资讯。
-        </p>
+        <EmptyCard>还没有资讯。</EmptyCard>
       ) : (
         <PaperTable minWidth={720} className="mt-4">
           <Thead>
@@ -384,26 +377,16 @@ export default function ContentManagement() {
       </Dialog>
 
       {/* 删除资讯确认 */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除资讯</AlertDialogTitle>
-            <AlertDialogDescription>
-              确定删除「{deleteTarget?.title}」吗？此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => void confirmDelete()}
-              disabled={delBusy}
-            >
-              {delBusy ? "删除中…" : "确认删除"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="删除资讯"
+        description={`确定删除「${deleteTarget?.title}」吗？此操作不可撤销。`}
+        busy={delBusy !== null}
+        onConfirm={() => {
+          void removeNews(deleteTarget!.id).then(() => setDeleteTarget(null));
+        }}
+      />
 
       {/* ============ 赛季规则 ============ */}
       <div className="mt-10 border-t-2 border-(--pc-border) pt-6">
@@ -478,9 +461,7 @@ export default function ContentManagement() {
             </PaperTable>
 
             {(rules ?? []).length === 0 && !ruleDialog.open && (
-              <p className="mt-4 rounded-2xl bg-(--pc-white) p-6 text-sm text-(--pc-slate) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
-                还没有赛季规则。
-              </p>
+              <EmptyCard>还没有赛季规则。</EmptyCard>
             )}
           </>
         )}
@@ -551,29 +532,14 @@ export default function ContentManagement() {
       </Dialog>
 
       {/* 删除规则确认 */}
-      <AlertDialog
+      <ConfirmDeleteDialog
         open={deleteRuleSeason !== null}
         onOpenChange={(o) => !o && setDeleteRuleSeason(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>删除赛季规则</AlertDialogTitle>
-            <AlertDialogDescription>
-              确定删除赛季「{deleteRuleSeason}」的规则吗？此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => void confirmDeleteRule()}
-              disabled={ruleBusy}
-            >
-              {ruleBusy ? "删除中…" : "确认删除"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="删除赛季规则"
+        description={<>确定删除赛季「{deleteRuleSeason}」的规则吗？此操作不可撤销。</>}
+        busy={ruleBusy}
+        onConfirm={() => void confirmDeleteRule()}
+      />
     </div>
   );
 }

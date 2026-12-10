@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { useFetch } from "@/hooks/useFetch";
 import { parseFrontMatter, renderMarkdown } from "@/lib/markdown";
 import type { SeasonRule } from "@/lib/types";
-import { Button } from "@/components/ui/button";
+import { FilterTabs } from "@/components/ui/FilterTabs";
 import "@/components/paper/prose.css";
 
 // 内置兜底：管理后台还没写入的赛季用 src/data/guide/{赛季}.md
@@ -29,27 +30,22 @@ function pickTitle(raw: string, season: string): string {
 
 export default function GuidePage() {
   // 管理后台「内容管理 → 赛季规则」写入 season_rules 表，这里是同一份数据
-  const [remote, setRemote] = useState<Record<string, string>>({});
+  const { data: remote } = useFetch<Record<string, string>>(async () => {
+    const res = await api.get<SeasonRule[]>("/api/rules");
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      data: Object.fromEntries(
+        res.data
+          .filter((r) => r.season && r.content?.trim())
+          .map((r) => [r.season.toLowerCase(), r.content]),
+      ),
+      message: res.message,
+    };
+  });
   const [selected, setSelected] = useState<string>("");
 
-  useEffect(() => {
-    let cancelled = false;
-    void api.get<SeasonRule[]>("/api/rules").then((res) => {
-      if (cancelled || !res.ok) return;
-      setRemote(
-        Object.fromEntries(
-          res.data
-            .filter((r) => r.season && r.content?.trim())
-            .map((r) => [r.season.toLowerCase(), r.content]),
-        ),
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const docs = useMemo(() => ({ ...bundled, ...remote }), [remote]);
+  const docs = useMemo(() => ({ ...bundled, ...(remote ?? {}) }), [remote]);
   const seasons = useMemo(
     () => Object.keys(docs).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     [docs],
@@ -65,15 +61,13 @@ export default function GuidePage() {
     <div>
       <div className="mx-auto max-w-3xl px-4 py-10 md:px-8">
         <div className="mb-8 flex flex-wrap items-center gap-3">
-          {seasons.map((se) => (
-            <Button
-              key={se}
-              variant={season === se ? "primary" : "outline"}
-              onClick={() => setSelected(se)}
-            >
-              {se.toUpperCase()}
-            </Button>
-          ))}
+          {/* 原 season tab 为默认尺寸按钮，用任意变体保持 FilterTabs 内按钮尺寸不变 */}
+          <FilterTabs
+            options={seasons.map((se) => ({ value: se, label: se.toUpperCase() }))}
+            value={season}
+            onChange={setSelected}
+            className="[&_button]:h-10 [&_button]:rounded-xl [&_button]:px-6 [&_button]:py-3 [&_button]:text-sm"
+          />
           <span className="text-sm text-(--pc-faint)">{raw ? pickTitle(raw, season) : ""}</span>
         </div>
         <div className="prose-article" dangerouslySetInnerHTML={{ __html: html }} />

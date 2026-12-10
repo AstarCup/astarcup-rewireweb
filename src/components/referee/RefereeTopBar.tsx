@@ -5,7 +5,6 @@ import { toast } from "@/hooks/use-toast";
 import {
   hub,
   invokeHub,
-  resolveUserId,
   roomLink,
   slotCountError,
   type ChangeRoomSettingsParams,
@@ -13,20 +12,15 @@ import {
   type RefRoomState,
 } from "@/lib/ref";
 import { cn } from "@/lib/utils";
+import { copyText } from "@/lib/notify";
 import { Badge } from "@/components/ui/badge";
 import { BusyButton } from "@/components/ui/busy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { UserLookupDialog } from "@/components/referee/UserLookupDialog";
+import { MaxParticipantsField } from "@/components/referee/MaxParticipantsField";
 
 interface RefereeTopBarProps {
   room: RefRoomState;
@@ -55,8 +49,6 @@ export default function RefereeTopBar({
   const confirm = useConfirm();
   // Add Referee 弹窗
   const [refOpen, setRefOpen] = useState(false);
-  const [refUserId, setRefUserId] = useState("");
-  const [refBusy, setRefBusy] = useState(false);
 
   // Settings 下拉（Popover 承载表单）
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -84,40 +76,7 @@ export default function RefereeTopBar({
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(roomLink(room.id));
-      toast({ title: "房间链接已复制", description: roomLink(room.id) });
-    } catch {
-      toast({
-        variant: "destructive",
-        title: "复制失败",
-        description: "请手动复制：" + roomLink(room.id),
-      });
-    }
-  };
-
-  const submitAddReferee = async () => {
-    const raw = refUserId.trim();
-    if (!raw) {
-      toast({ variant: "destructive", title: "请输入用户名或 osu! ID" });
-      return;
-    }
-    setRefBusy(true);
-    const userId = await resolveUserId(raw);
-    if (userId == null) {
-      setRefBusy(false);
-      toast({ variant: "destructive", title: "找不到该用户", description: raw });
-      return;
-    }
-    const res = await invokeHub(hub.addReferee(room.id, userId));
-    setRefBusy(false);
-    if (res.ok) {
-      toast({ title: "已添加裁判", description: `用户 #${userId}` });
-      setRefOpen(false);
-      setRefUserId("");
-    } else {
-      toast({ variant: "destructive", title: "添加裁判失败", description: res.error.message });
-    }
+    await copyText(roomLink(room.id), "房间链接", "房间链接已复制");
   };
 
   const submitSettings = async () => {
@@ -223,31 +182,14 @@ export default function RefereeTopBar({
                     placeholder="不修改请留空"
                   />
                 </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="ref-settings-max">最大人数</Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="ref-settings-max"
-                      type="number"
-                      min={2}
-                      max={16}
-                      value={maxParticipants}
-                      disabled={unlimited}
-                      onChange={(e) => setMaxParticipants(e.target.value)}
-                      placeholder="2-16"
-                    />
-                    <Button
-                      type="button"
-                      variant={unlimited ? "primary" : "outline"}
-                      size="sm"
-                      aria-pressed={unlimited}
-                      onClick={() => setUnlimited((u) => !u)}
-                    >
-                      不限
-                    </Button>
-                  </div>
-                  {slotsError && <p className="text-xs text-destructive">{slotsError}</p>}
-                </div>
+                <MaxParticipantsField
+                  id="ref-settings-max"
+                  value={maxParticipants}
+                  onChange={setMaxParticipants}
+                  unlimited={unlimited}
+                  onUnlimitedChange={setUnlimited}
+                  error={slotsError}
+                />
                 <div className="grid gap-1.5">
                   <Label>比赛类型</Label>
                   <div className="flex items-center gap-4">
@@ -308,36 +250,19 @@ export default function RefereeTopBar({
         </div>
       </div>
 
-      <Dialog open={refOpen} onOpenChange={setRefOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>添加裁判</DialogTitle>
-            <DialogDescription>
-              输入对方的 osu! 用户名或 ID（支持 #123456），添加后对方即可协助执裁。
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ref-invite-userid">用户名 / 用户 ID</Label>
-            <Input
-              id="ref-invite-userid"
-              value={refUserId}
-              onChange={(e) => setRefUserId(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void submitAddReferee();
-              }}
-              placeholder="例如 applearon 或 123456"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setRefOpen(false)}>
-              取消
-            </Button>
-            <BusyButton size="sm" onClick={submitAddReferee} loading={refBusy}>
-              邀请
-            </BusyButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <UserLookupDialog
+        open={refOpen}
+        onOpenChange={setRefOpen}
+        title="添加裁判"
+        description="输入对方的 osu! 用户名或 ID（支持 #123456），添加后对方即可协助执裁。"
+        inputId="ref-invite-userid"
+        placeholder="例如 applearon 或 123456"
+        successTitle="已添加裁判"
+        successDescription={(userId) => `用户 #${userId}`}
+        notFoundTitle="找不到该用户"
+        failureTitle="添加裁判失败"
+        action={(userId) => invokeHub(hub.addReferee(room.id, userId))}
+      />
     </div>
   );
 }

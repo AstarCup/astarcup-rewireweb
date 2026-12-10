@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import { cn } from "@/lib/utils";
+import { menuItemClass, menuSeparatorClass } from "@/components/ui/menu-shared";
 
 const ContextMenu = ContextMenuPrimitive.Root;
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
@@ -29,9 +30,9 @@ const ContextMenuItem = React.forwardRef<
 >(({ className, inset, ...props }, ref) => (
   <ContextMenuPrimitive.Item
     ref={ref}
-    className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-none focus:bg-pc-blue/10 focus:text-(--pc-ink) data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-      inset && "pl-8",
+    className={menuItemClass(
+      "py-1.5 focus:bg-pc-blue/10 focus:text-(--pc-ink) [&_svg]:size-4 [&_svg]:shrink-0",
+      inset,
       className,
     )}
     {...props}
@@ -45,7 +46,7 @@ const ContextMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ContextMenuPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-(--pc-border)", className)}
+    className={menuSeparatorClass(className)}
     {...props}
   />
 ));

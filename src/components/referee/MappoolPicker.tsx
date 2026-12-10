@@ -3,9 +3,11 @@ import { Loader2, RotateCcw, Search, Sparkles } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { api } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { cn, fmt } from "@/lib/utils";
+import { fmt } from "@/lib/utils";
+import { useStoredState } from "@/hooks/useStoredState";
 import { hub, invokeHub, type RefMod, type RefRoomState } from "@/lib/ref";
-import { poolMapMods } from "@/lib/mappool";
+import { fmtLength, poolMapMods } from "@/lib/mappool";
+import { BeatmapRow } from "@/components/referee/BeatmapRow";
 import ModPicker from "@/components/referee/ModPicker";
 import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase } from "@/lib/mods";
 import {
@@ -42,25 +44,7 @@ const ALL = "全部";
 const DEFAULT_CATEGORY = "qualification";
 /** 记住上次 pick 的赛季 / 阶段 */
 const PICK_PREFS_KEY = "ref:mappoolPick";
-
-function loadPickPrefs(): { season?: string; category?: string } {
-  try {
-    return JSON.parse(localStorage.getItem(PICK_PREFS_KEY) ?? "{}") as {
-      season?: string;
-      category?: string;
-    };
-  } catch {
-    return {};
-  }
-}
-
-function savePickPrefs(prefs: { season?: string; category?: string }) {
-  try {
-    localStorage.setItem(PICK_PREFS_KEY, JSON.stringify(prefs));
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
+type PickPrefs = { season?: string; category?: string };
 
 function categoryLabel(value: string): string {
   return value === ALL ? "全部阶段" : (CATEGORY_LABEL[value] ?? value);
@@ -72,12 +56,6 @@ function slotLabel(m: MapSelection): string {
 
 function mapTitle(m: MapSelection): string {
   return [m.artist, m.title].filter(Boolean).join(" - ") || `谱面 #${m.beatmapId}`;
-}
-
-function fmtLength(seconds: number | null | undefined): string {
-  if (seconds == null) return "-";
-  const s = Math.round(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** 按 mod 分组（组内按 mod 位排序） */
@@ -132,13 +110,18 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
   const [requiredMods, setRequiredMods] = useState<RefMod[]>([]);
   const [allowedMods, setAllowedMods] = useState<RefMod[]>([]);
   const [busy, setBusy] = useState(false);
+  /** 赛季 / 阶段偏好（localStorage，JSON 序列化） */
+  const [prefs, setPrefs] = useStoredState<PickPrefs>(
+    PICK_PREFS_KEY,
+    {},
+    { storage: typeof window !== "undefined" ? window.localStorage : undefined, json: true },
+  );
   /** 空图池时自动换到有图的赛季（每次打开只做一次） */
   const autoSwitchRef = useRef(false);
 
   // 打开时恢复上次选的赛季 / 阶段（没有记录则用当前轮次，默认 QUA）
   useEffect(() => {
     if (!open) return;
-    const prefs = loadPickPrefs();
     const rememberedSeason =
       prefs.season && (seasons.length === 0 || seasons.some((s) => s.value === prefs.season))
         ? prefs.season
@@ -181,7 +164,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
         if (!alive) return;
         if (other.ok && Array.isArray(other.data) && other.data.length > 0) {
           setSeason(s.value);
-          savePickPrefs({ season: s.value, category });
+          setPrefs({ season: s.value, category });
           toast({
             title: `当前赛季没有 ${categoryLabel(category)} 的图，已切换到 ${s.label}`,
           });
@@ -267,7 +250,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
             value={season}
             onValueChange={(v) => {
               setSeason(v);
-              savePickPrefs({ season: v, category });
+              setPrefs({ season: v, category });
             }}
           >
             <SelectTrigger className="h-9 w-36">
@@ -289,7 +272,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
             value={category}
             onValueChange={(v) => {
               setCategory(v);
-              savePickPrefs({ season, category: v });
+              setPrefs({ season, category: v });
             }}
           >
             <SelectTrigger className="h-9 w-28">
@@ -341,44 +324,22 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
                   </div>
                   <div className="flex flex-col gap-0.5">
                     {group.items.map((m) => (
-                      <button
+                      <BeatmapRow
                         key={m.id}
-                        type="button"
-                        onClick={() => selectMap(m)}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
-                          selected?.id === m.id
-                            ? "bg-pc-primary/10 ring-2 ring-pc-primary/40"
-                            : "hover:bg-(--pc-paper)",
-                        )}
-                      >
-                        {m.coverUrl ? (
-                          <img
-                            src={m.coverUrl}
-                            alt=""
-                            loading="lazy"
-                            className="h-9 w-16 shrink-0 rounded-md border border-(--pc-border) object-cover"
-                          />
-                        ) : (
-                          <span className="h-9 w-16 shrink-0 rounded-md border-2 border-dashed border-(--pc-border) bg-(--pc-paper)" />
-                        )}
-                        <span
-                          className="w-14 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-bold"
-                          style={modBadgeStyle(MOD_COLORS[modBase(m)])}
-                        >
-                          {slotLabel(m)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-bold text-(--pc-ink)">
-                            {mapTitle(m)}
-                          </span>
-                          <span className="block truncate text-[10px] text-(--pc-faint)">
+                        coverUrl={m.coverUrl}
+                        slot={slotLabel(m)}
+                        slotStyle={modBadgeStyle(MOD_COLORS[modBase(m)])}
+                        title={mapTitle(m)}
+                        meta={
+                          <>
                             {m.version} · ★{fmt(m.starRating)} · {fmtLength(m.totalLength)} · ID{" "}
                             {m.beatmapId}
-                          </span>
-                        </span>
-                        {m.isCustome && <Badge variant="yellow">定制</Badge>}
-                      </button>
+                          </>
+                        }
+                        trailing={m.isCustome ? <Badge variant="yellow">定制</Badge> : undefined}
+                        selected={selected?.id === m.id}
+                        onClick={() => selectMap(m)}
+                      />
                     ))}
                   </div>
                 </div>

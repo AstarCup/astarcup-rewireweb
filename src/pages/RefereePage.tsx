@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useStoredState } from "@/hooks/useStoredState";
 import { useNavigate } from "react-router-dom";
 import { Link2, Plug, ShieldCheck, Unplug } from "lucide-react";
 import { useApp } from "@/lib/app-context";
@@ -81,24 +82,6 @@ const LAST_ROOM_KEY = "ref:lastRoom";
 /** 房间状态快照（sessionStorage）：刷新后先恢复界面，再靠后端快照判断还能不能 JoinRoom */
 const ROOM_STATE_KEY = "ref:roomState";
 
-function loadSavedRoomState(): RefRoomState | null {
-  try {
-    const raw = sessionStorage.getItem(ROOM_STATE_KEY);
-    return raw ? (JSON.parse(raw) as RefRoomState) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveRoomState(state: RefRoomState | null) {
-  try {
-    if (state) sessionStorage.setItem(ROOM_STATE_KEY, JSON.stringify(state));
-    else sessionStorage.removeItem(ROOM_STATE_KEY);
-  } catch {
-    /* 隐私模式忽略 */
-  }
-}
-
 export default function RefereePage() {
   const { user, loading, settings } = useApp();
   const navigate = useNavigate();
@@ -164,7 +147,13 @@ export default function RefereePage() {
   const roomRef = useRef<RefRoomState | null>(null);
   roomRef.current = room;
   /** 刷新前的房间快照（只在挂载时读一次，避免被空状态覆盖） */
-  const savedStateRef = useRef<RefRoomState | null>(loadSavedRoomState());
+  const [savedRoomState, setSavedRoomState] = useStoredState<RefRoomState | null>(
+    ROOM_STATE_KEY,
+    null,
+    { storage: sessionStorage, json: true },
+  );
+  const savedStateRef = useRef<RefRoomState | null>(savedRoomState);
+  const [lastRoom, setLastRoom] = useStoredState<string>(LAST_ROOM_KEY, "");
   const meIdRef = useRef<string | null>(null);
   meIdRef.current = user?.osuId ?? null;
 
@@ -225,8 +214,17 @@ export default function RefereePage() {
   settingsRef.current = settings;
 
   // ---- 裁判助手（聊天里的 ref bot）：默认开启，开关持久化 ----
-  const [agentEnabled, setAgentEnabled] = useState(
-    () => localStorage.getItem("ref:refAgentEnabled") !== "off",
+  const [agentEnabledRaw, setAgentEnabledRaw] = useStoredState<string>("ref:refAgentEnabled", "on");
+  const agentEnabled = agentEnabledRaw !== "off";
+  const setAgentEnabled = useCallback(
+    (next: boolean | ((v: boolean) => boolean)) => {
+      setAgentEnabledRaw((prev) => {
+        const cur = prev !== "off";
+        const value = typeof next === "function" ? next(cur) : next;
+        return value ? "on" : "off";
+      });
+    },
+    [setAgentEnabledRaw],
   );
   const [agentBusy, setAgentBusy] = useState(false);
   const agentEnabledRef = useRef(agentEnabled);
@@ -269,11 +267,6 @@ export default function RefereePage() {
     agentRef.current = agent;
   }, []);
   useEffect(() => {
-    try {
-      localStorage.setItem("ref:refAgentEnabled", agentEnabled ? "on" : "off");
-    } catch {
-      /* 隐私模式忽略 */
-    }
     if (agentRef.current) agentRef.current.enabled = agentEnabled;
   }, [agentEnabled]);
 
@@ -438,16 +431,12 @@ export default function RefereePage() {
     setScores(null);
     setChatLines([]);
     lastChatIdRef.current = 0;
-    saveRoomState(null);
-    try {
-      localStorage.removeItem(LAST_ROOM_KEY);
-    } catch {
-      /* 隐私模式忽略 */
-    }
+    setSavedRoomState(null);
+    setLastRoom("");
     // 同步清掉后端的房间快照，避免下次刷新又恢复一个已经不存在的房间
     void refApi.clearRoom();
     timerRef.current.stop(false);
-  }, []);
+  }, [setLastRoom, setSavedRoomState]);
 
   const handleRoomJoined = useCallback(
     (resp: RoomJoinedResponse, created?: boolean) => {
@@ -460,18 +449,14 @@ export default function RefereePage() {
       // 新建房间：让裁判助手自动播报对局信息（赛季 / 阶段 / 对阵双方）
       if (created) void agentRef.current?.introduce();
       // 记住房间，刷新页面 / 切 Tab 回来时可以自动重新加入
-      try {
-        localStorage.setItem(LAST_ROOM_KEY, String(state.id));
-      } catch {
-        /* 忽略 */
-      }
+      setLastRoom(String(state.id));
       // 房间快照里只有 ID，补全玩家/裁判资料（照 apl-ref 构造 Room 时的 GetUser）
       ensureUsers([
         ...(resp.players ?? []).map((p) => p.user_id),
         ...(resp.referees ?? []).map((r) => r.user_id),
       ]);
     },
-    [ensureUsers],
+    [ensureUsers, setLastRoom],
   );
 
   // ---- 刷新/切 Tab 后自动恢复：先重连 hub，再恢复房间 ----
@@ -491,8 +476,8 @@ export default function RefereePage() {
 
   // 房间状态快照：每条事件后写 sessionStorage，刷新后可以原地恢复
   useEffect(() => {
-    if (room) saveRoomState(room);
-  }, [room]);
+    if (room) setSavedRoomState(room);
+  }, [room, setSavedRoomState]);
 
   const restoreRef = useRef(false);
   useEffect(() => {
@@ -524,13 +509,7 @@ export default function RefereePage() {
       }
 
       // 2) 后端没有房间快照（例如后端重启过）→ 用 JoinRoom 重新加入
-      let saved: number | null = null;
-      try {
-        const raw = localStorage.getItem(LAST_ROOM_KEY);
-        saved = raw ? Number(raw) : null;
-      } catch {
-        /* 忽略 */
-      }
+      const saved: number | null = lastRoom ? Number(lastRoom) : null;
       if (saved == null || !Number.isFinite(saved) || saved <= 0) return;
 
       const res = await invokeHub<RoomJoinedResponse>(hub.joinRoom(saved));
@@ -546,12 +525,8 @@ export default function RefereePage() {
         handleRoomJoined(room2);
         return;
       }
-      try {
-        localStorage.removeItem(LAST_ROOM_KEY);
-      } catch {
-        /* 忽略 */
-      }
-      saveRoomState(null);
+      setLastRoom("");
+      setSavedRoomState(null);
       toast({
         title: "上次的房间已不可用",
         description: res.ok
@@ -559,7 +534,7 @@ export default function RefereePage() {
           : `房间可能已关闭或你已被移出（${res.error.message}）`,
       });
     })();
-  }, [statusLoaded, connState, room, handleRoomJoined, ensureUsers]);
+  }, [statusLoaded, connState, room, handleRoomJoined, ensureUsers, lastRoom, setLastRoom, setSavedRoomState]);
 
   // ---- 聊天轮询（5s，页面隐藏时暂停）与发送 ----
   useEffect(() => {

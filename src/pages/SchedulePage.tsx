@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { EmptyState } from "@/components/paper/paper";
+import { FilterTabs } from "@/components/ui/FilterTabs";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import MatchupRow from "@/components/shared/MatchupRow";
 import { api } from "@/lib/api";
-import { cn, osuAvatarUrl } from "@/lib/utils";
+import { cn, wallClockParts } from "@/lib/utils";
 import { stageLabelOf } from "@/lib/rooms";
 import type { MatchSchedule } from "@/lib/types";
 
@@ -16,47 +17,16 @@ interface ScheduleRow {
   winner: 1 | 2 | null;
 }
 
-/** 后端把本地墙钟时间按 UTC 序列化（+00:00），这里直接取墙钟部分显示，不做时区换算 */
+/** 后端把本地墙钟时间按 UTC 序列化（+00:00），这里按 +08:00 墙钟解析，不做时区换算 */
 function wallClock(iso?: string | null): string {
-  if (!iso) return "-";
-  const naive = iso.replace(/Z$/, "").replace(/[+-]\d{2}:\d{2}$/, "");
-  const [datePart, timePart = ""] = naive.split("T");
-  return timePart ? `${datePart} ${timePart.slice(0, 5)}` : datePart;
+  const p = wallClockParts(iso);
+  if (p) return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  // 纯日期（无时间部分）按原样展示
+  return iso ? iso.split("T")[0] : "-";
 }
 
 /** 赛程所属赛季：自身没标时跟随房间 */
 const seasonOf = (s: MatchSchedule) => (s.season ?? s.room?.season ?? "").toLowerCase();
-
-function statusBadge(status: string) {
-  switch (status) {
-    case "pending":
-      return (
-        <Badge variant="primary" className="border-pc-primary bg-pc-primary">
-          待定
-        </Badge>
-      );
-    case "confirmed":
-      return (
-        <Badge variant="teal" className="border-pc-teal bg-pc-teal">
-          已确认
-        </Badge>
-      );
-    case "completed":
-      return (
-        <Badge variant="yellow" className="border-pc-yellow bg-pc-yellow text-(--pc-on-light)">
-          已完成
-        </Badge>
-      );
-    case "cancelled":
-      return (
-        <Badge variant="outline" className="border-pc-primary/40 bg-(--pc-white) text-pc-primary">
-          已取消
-        </Badge>
-      );
-    default:
-      return <Badge variant="outline">未知</Badge>;
-  }
-}
 
 function toRow(item: MatchSchedule): ScheduleRow {
   const room = item.room ?? null;
@@ -114,16 +84,11 @@ export default function SchedulePage() {
 
         {!loading && !error && seasons.length > 0 && (
           <div className="mb-5 flex flex-wrap items-center gap-2">
-            {seasons.map((s) => (
-              <Button
-                key={s}
-                size="sm"
-                variant={activeSeason === s ? "primary" : "outline"}
-                onClick={() => setSeason(s)}
-              >
-                {s.toUpperCase()}
-              </Button>
-            ))}
+            <FilterTabs
+              options={seasons.map((s) => ({ value: s, label: s.toUpperCase() }))}
+              value={activeSeason}
+              onChange={setSeason}
+            />
             <span className="ml-auto text-xs text-(--pc-faint)">共 {rows.length} 场</span>
           </div>
         )}
@@ -153,108 +118,27 @@ export default function SchedulePage() {
                       {stage}
                     </span>
                     <span className="font-sans text-sm text-(--pc-slate)">{timeText}</span>
-                    <div className="w-fit">{statusBadge(item.status)}</div>
+                    <div className="w-fit">
+                      <StatusBadge
+                        domain="schedule"
+                        status={item.status}
+                        showUnknown
+                        className={
+                          item.status === "cancelled"
+                            ? "border-pc-primary/40 text-pc-primary"
+                            : undefined
+                        }
+                      />
+                    </div>
                   </div>
 
                   {/* 右：对阵 + 链接 */}
                   <div className="flex flex-col gap-3 sm:gap-4">
-                    {/* 移动端：两行紧凑对阵，头像 / 名字 / 比分 三列对齐，不再斜向换行 */}
-                    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:hidden">
-                      {/* 红方 */}
-                      <img
-                        src={osuAvatarUrl(item.player1OsuId)}
-                        alt=""
-                        className="h-10 w-10 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
-                      />
-                      <div className="min-w-0">
-                        {winner === 1 && (
-                          <span className="block text-[10px] font-black leading-none tracking-wide text-pc-yellow">
-                            WIN
-                          </span>
-                        )}
-                        <span className="block truncate text-sm font-bold leading-tight text-pc-primary">
-                          {item.player1Username ?? `#${item.player1OsuId ?? "-"}`}
-                        </span>
-                      </div>
-                      <span className="font-display text-2xl font-black leading-none text-pc-primary">
-                        {hasScore ? item.redScore : "—"}
-                      </span>
-
-                      {/* 蓝方 */}
-                      <img
-                        src={osuAvatarUrl(item.player2OsuId)}
-                        alt=""
-                        className="h-10 w-10 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
-                      />
-                      <div className="min-w-0">
-                        {winner === 2 && (
-                          <span className="block text-[10px] font-black leading-none tracking-wide text-pc-yellow">
-                            WIN
-                          </span>
-                        )}
-                        <span className="block truncate text-sm font-bold leading-tight text-pc-blue">
-                          {item.player2Username ?? `#${item.player2OsuId ?? "-"}`}
-                        </span>
-                      </div>
-                      <span className="font-display text-2xl font-black leading-none text-pc-blue">
-                        {hasScore ? item.blueScore : "—"}
-                      </span>
-                    </div>
+                    {/* 移动端：两行紧凑对阵，头像 / 名字 / 比分 三列对齐 */}
+                    <MatchupRow item={item} winner={winner} hasScore={hasScore} compact />
 
                     {/* 桌面端：横排居中对阵 */}
-                    <div className="hidden items-center justify-center gap-5 sm:flex">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <img
-                          src={osuAvatarUrl(item.player1OsuId)}
-                          alt=""
-                          className="h-14 w-14 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
-                        />
-                        <div className="flex min-w-0 flex-col items-start">
-                          {winner === 1 && (
-                            <span className="text-xs font-black tracking-wide text-pc-yellow">
-                              WIN
-                            </span>
-                          )}
-                          <span className="truncate text-lg font-bold leading-tight text-pc-primary">
-                            {item.player1Username ?? `#${item.player1OsuId ?? "-"}`}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-3">
-                        {hasScore ? (
-                          <>
-                            <span className="font-display text-5xl font-black leading-none text-pc-primary">
-                              {item.redScore}
-                            </span>
-                            <span className="text-sm font-bold text-(--pc-faint)">vs</span>
-                            <span className="font-display text-5xl font-black leading-none text-pc-blue">
-                              {item.blueScore}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-sm font-bold text-(--pc-faint)">vs</span>
-                        )}
-                      </div>
-
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex min-w-0 flex-col items-end">
-                          {winner === 2 && (
-                            <span className="text-xs font-black tracking-wide text-pc-yellow">
-                              WIN
-                            </span>
-                          )}
-                          <span className="truncate text-lg font-bold leading-tight text-pc-blue">
-                            {item.player2Username ?? `#${item.player2OsuId ?? "-"}`}
-                          </span>
-                        </div>
-                        <img
-                          src={osuAvatarUrl(item.player2OsuId)}
-                          alt=""
-                          className="h-14 w-14 shrink-0 rounded-full border-2 border-(--pc-border) object-cover"
-                        />
-                      </div>
-                    </div>
+                    <MatchupRow item={item} winner={winner} hasScore={hasScore} />
 
                     <div className="flex items-center justify-end gap-4">
                       {links.length > 0 ? (

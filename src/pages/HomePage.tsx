@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { site } from "@/lib/site";
-import { cn, osuAvatarUrl } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import UserAvatar from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import AnimatedLogo from "@/components/layout/AnimatedLogo";
@@ -158,16 +159,13 @@ export default function HomePage() {
   const stickersRef = useRef<CanvasSticker[]>([]);
   stickersRef.current = boardStickers;
 
-  // 贴纸与其它数据并行加载，不阻塞画布
+  // 贴纸与其它数据并行加载，不阻塞画布（useFetch 忽略过期响应）
+  const { data: fetchedStickers } = useFetch<CanvasSticker[]>(() =>
+    api.get<CanvasSticker[]>("/api/canvas-stickers?page=home"),
+  );
   useEffect(() => {
-    let cancelled = false;
-    void api.get<CanvasSticker[]>("/api/canvas-stickers?page=home").then((res) => {
-      if (!cancelled && res.ok) setBoardStickers(res.data);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (fetchedStickers) setBoardStickers(fetchedStickers);
+  }, [fetchedStickers]);
 
   const canEditSticker = (s: CanvasSticker) => !!user && (s.createdBy === user.osuId || isAdmin);
 
@@ -526,9 +524,10 @@ export default function HomePage() {
                     className="absolute -top-[1000px] right-[24px] h-[1000px] w-[4px] rounded-full bg-(--pc-ink) opacity-25"
                   />
                   <div className="relative flex items-center gap-2 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/95 px-3 py-2 shadow-[3px_3px_0px_rgba(0,0,0,0.1)] backdrop-blur-sm">
-                    <img
-                      src={champion.avatarUrl || osuAvatarUrl(champion.osuId)}
-                      alt={champion.playerName}
+                    <UserAvatar
+                      username={champion.playerName}
+                      avatarUrl={champion.avatarUrl}
+                      osuId={champion.osuId}
                       className="h-8 w-8 rounded-lg border-2 border-(--pc-border) object-cover"
                     />
                     <span>
@@ -717,10 +716,10 @@ export default function HomePage() {
 
           {champion && (
             <div className={cn(panelBase, "flex w-full items-center gap-3")}>
-              <img
-                src={champion.avatarUrl || osuAvatarUrl(champion.osuId)}
-                alt={champion.playerName}
-                loading="lazy"
+              <UserAvatar
+                username={champion.playerName}
+                avatarUrl={champion.avatarUrl}
+                osuId={champion.osuId}
                 className="h-12 w-12 shrink-0 rounded-xl border-2 border-(--pc-border) object-cover"
               />
               <span className="min-w-0">

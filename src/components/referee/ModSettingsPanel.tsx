@@ -2,31 +2,10 @@ import {
   currentPlaylistItem,
   displayName,
   hasModSettings,
-  modSettingsText,
-  type RefMod,
   type RefRoomState,
 } from "@/lib/ref";
-import { ModIcon } from "@/components/referee/ModPicker";
-import { Badge } from "@/components/ui/badge";
+import { ModBadge, ModList } from "@/components/referee/ModBadge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-
-function ModList({ mods }: { mods: RefMod[] }) {
-  return (
-    <div className="flex flex-col gap-1">
-      {mods.map((m) => (
-        <div key={m.acronym} className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className="flex items-center gap-1">
-            <ModIcon acronym={m.acronym} className="h-2.5 w-auto" />
-            {m.acronym}
-          </Badge>
-          {hasModSettings(m) && (
-            <span className="font-mono text-xs text-(--pc-faint)">{modSettingsText(m)}</span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 interface ModSettingsPanelProps {
   room: RefRoomState;
@@ -65,7 +44,7 @@ export default function ModSettingsPanel({ room }: ModSettingsPanelProps) {
                   <span className="inline-flex items-center gap-1">
                     {p.mods.map((m) => (
                       <span key={m.acronym} title={m.acronym}>
-                        <ModIcon acronym={m.acronym} className="h-3 w-auto" />
+                        <ModBadge acronym={m.acronym} size="sm" iconOnly />
                       </span>
                     ))}
                   </span>

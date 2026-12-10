@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useApp } from "@/lib/app-context";
+import { seasonOptions as buildSeasonOptions } from "@/lib/types";
 
 export interface SeasonOption {
   value: string;
@@ -19,18 +20,14 @@ export function useSeasonOptions(seen?: (string | null | undefined)[]): SeasonOp
     .sort()
     .join(",");
 
-  return useMemo(() => {
-    const map = new Map<string, string>();
-    for (const s of settings?.availableSeasons ?? []) {
-      map.set(s.value.toLowerCase(), s.label);
-    }
-    for (const s of key.split(",")) {
-      if (s && !map.has(s)) map.set(s, s.toUpperCase());
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
-      .map(([value, label]) => ({ value, label }));
-  }, [settings, key]);
+  return useMemo(
+    () =>
+      buildSeasonOptions(settings, key.split(","), true).map((o) => ({
+        value: o.value,
+        label: o.label,
+      })),
+    [settings, key],
+  );
 }
 
 /** 当前赛季（settings.current_season），没配置时回落到第一个赛季 */

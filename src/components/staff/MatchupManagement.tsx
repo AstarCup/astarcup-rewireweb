@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useFetch, useAsync } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
@@ -26,54 +26,44 @@ import {
   DialogClose,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { useCrudDelete } from "@/hooks/useCrudDelete";
+import { useSeasonFilter } from "@/hooks/useSeasonFilter";
+import { statusLabel, statusVariant, MATCHUP_STATUS_META } from "@/lib/status";
 import type { PlayerMatchup, PlayerStub } from "@/lib/types";
-import { useCurrentSeason, useSeasonOptions } from "@/lib/seasons";
 import SeasonSelect from "@/components/staff/SeasonSelect";
+import { PlayerSelect } from "@/components/staff/PlayerSelect";
+import { twoPlayersReady } from "@/components/staff/playerUtils";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 
-const STATUS_META: Record<
-  string,
-  { label: string; variant: "primary" | "teal" | "yellow" | "blue" | "outline" }
-> = {
-  available: { label: "可预约", variant: "teal" },
-  pending: { label: "待确认", variant: "yellow" },
-  scheduled: { label: "已排期", variant: "blue" },
-  completed: { label: "已完成", variant: "outline" },
-};
-
-function statusVariant(s: string): "primary" | "teal" | "yellow" | "blue" | "outline" {
-  return STATUS_META[s]?.variant ?? "outline";
-}
-
-function statusLabel(s: string): string {
-  return STATUS_META[s]?.label ?? s;
-}
+const STATUS_OPTIONS = Object.entries(MATCHUP_STATUS_META).map(([value, meta]) => ({
+  value,
+  label: meta.label,
+}));
 
 export default function MatchupManagement() {
   const { data, loading, error, load } = useFetch<PlayerMatchup[]>(() => api.get("/api/matchups"));
   const players = useFetch<PlayerStub[]>(() =>
     api.get("/api/players" + qs({ status: "approved" })),
   );
-  const currentSeason = useCurrentSeason();
-  const [seasonFilter, setSeasonFilter] = useState<string | null>(null);
-  const activeSeason = seasonFilter ?? currentSeason;
-  const seasonOptions = useSeasonOptions((data ?? []).map((m) => m.season));
-  const matchups = useMemo(
-    () =>
-      (data ?? []).filter(
-        (m) => activeSeason === "all" || (m.season ?? "").toLowerCase() === activeSeason,
-      ),
-    [data, activeSeason],
-  );
+  const {
+    season,
+    setSeason,
+    options: seasonOptions,
+    filtered: matchups,
+    current: currentSeason,
+    all,
+  } = useSeasonFilter(data, (m) => m.season);
+  // 原有行为：默认跟随当前赛季，只有用户手动切换后才保留其选择
+  const [seasonPicked, setSeasonPicked] = useState(false);
+  useEffect(() => {
+    if (!seasonPicked && currentSeason) setSeason(currentSeason);
+  }, [currentSeason, seasonPicked, setSeason]);
+  const activeSeason = season === all ? "all" : season;
+  const onSeasonChange = (v: string) => {
+    setSeasonPicked(true);
+    setSeason(v === "all" ? all : v);
+  };
 
   const [createOpen, setCreateOpen] = useState(false);
   const [p1, setP1] = useState("");
@@ -81,14 +71,22 @@ export default function MatchupManagement() {
   const [newSeason, setNewSeason] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PlayerMatchup | null>(null);
-  const [delBusy, setDelBusy] = useState(false);
   const patch = useAsync<PlayerMatchup>();
+
+  const { busy: delBusy, remove: removeMatchup } = useCrudDelete({
+    endpoint: (id) => `/api/matchups/${id}`,
+    okTitle: "对战已删除",
+    failTitle: "删除失败",
+    onDeleted: () => {
+      void load();
+    },
+  });
 
   const playerList = players.data ?? [];
   const playerById = (id: string) => playerList.find((p) => p.osuId === id);
 
   const createMatchup = async () => {
-    if (!p1 || !p2 || p1 === p2) {
+    if (!twoPlayersReady(p1, p2)) {
       toast({ title: "请选择两名不同选手" });
       return;
     }
@@ -137,20 +135,6 @@ export default function MatchupManagement() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDelBusy(true);
-    const res = await api.delete(`/api/matchups/${deleteTarget.id}`);
-    setDelBusy(false);
-    setDeleteTarget(null);
-    if (res.ok) {
-      toast({ title: "对战已删除" });
-      void load();
-    } else {
-      toast({ variant: "destructive", title: "删除失败" });
-    }
-  };
-
   if (loading) return <LoadingBlock label="加载对战列表…" />;
   if (error || !data) return <ErrorBlock message={error || "没有数据"} onRetry={load} />;
 
@@ -161,7 +145,7 @@ export default function MatchupManagement() {
         <div className="flex items-center gap-2">
           <SeasonSelect
             value={activeSeason}
-            onChange={(v) => setSeasonFilter(v)}
+            onChange={onSeasonChange}
             options={seasonOptions}
             includeAll
             className="w-36"
@@ -176,36 +160,13 @@ export default function MatchupManagement() {
                 <DialogDescription>从已过审选手中选择两名选手。</DialogDescription>
               </DialogHeader>
               <div className="grid gap-3">
-                <div className="grid gap-1.5">
-                  <Label>选手一</Label>
-                  <Select value={p1} onValueChange={setP1}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="选择选手一" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {playerList.map((p) => (
-                        <SelectItem key={p.osuId} value={p.osuId}>
-                          {p.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>选手二</Label>
-                  <Select value={p2} onValueChange={setP2}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="选择选手二" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {playerList.map((p) => (
-                        <SelectItem key={p.osuId} value={p.osuId}>
-                          {p.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <PlayerSelect
+                  players={playerList}
+                  value1={p1}
+                  onChange1={setP1}
+                  value2={p2}
+                  onChange2={setP2}
+                />
                 <div className="grid gap-1.5">
                   <Label>赛季</Label>
                   <SeasonSelect
@@ -230,9 +191,9 @@ export default function MatchupManagement() {
       </SectionHeader>
 
       {matchups.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--pc-faint)">
+        <EmptyHint>
           {activeSeason === "all" ? "还没有对战。" : "当前赛季还没有对战。"}
-        </p>
+        </EmptyHint>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {matchups.map((m) => (
@@ -253,7 +214,9 @@ export default function MatchupManagement() {
                     className="h-6 w-6 rounded-full object-cover"
                   />
                 </div>
-                <Badge variant={statusVariant(m.status)}>{statusLabel(m.status)}</Badge>
+                <Badge variant={statusVariant("matchup", m.status)}>
+                  {statusLabel("matchup", m.status)}
+                </Badge>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <Label className="mr-1 text-xs text-(--pc-faint)">状态</Label>
@@ -262,10 +225,11 @@ export default function MatchupManagement() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="available">可预约</SelectItem>
-                    <SelectItem value="pending">待确认</SelectItem>
-                    <SelectItem value="scheduled">已排期</SelectItem>
-                    <SelectItem value="completed">已完成</SelectItem>
+                    {STATUS_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 <Label className="ml-2 text-xs text-(--pc-faint)">赛季</Label>
@@ -283,29 +247,16 @@ export default function MatchupManagement() {
                 >
                   删除
                 </Button>
-                <AlertDialog
+                <ConfirmDeleteDialog
                   open={deleteTarget?.id === m.id}
                   onOpenChange={(o) => !o && setDeleteTarget(null)}
-                >
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>删除对战</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        确定删除「{m.player1Username} vs {m.player2Username}」？此操作不可撤销。
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>取消</AlertDialogCancel>
-                      <AlertDialogAction
-                        variant="destructive"
-                        onClick={confirmDelete}
-                        disabled={delBusy}
-                      >
-                        {delBusy ? "删除中…" : "确认删除"}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                  title="删除对战"
+                  description={`确定删除「${m.player1Username} vs ${m.player2Username}」？此操作不可撤销。`}
+                  busy={delBusy !== null}
+                  onConfirm={() => {
+                    void removeMatchup(m.id).then(() => setDeleteTarget(null));
+                  }}
+                />
               </div>
             </Card>
           ))}
