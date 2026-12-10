@@ -5,11 +5,21 @@ import { Button } from "@/components/ui/button";
 import { BusyButton } from "@/components/ui/busy-button";
 import { toast } from "@/hooks/use-toast";
 import { blob, downloadBlob } from "@/lib/api";
-import { mapFileName, mapFileSid, oppPoolLink } from "@/lib/mappool";
+import { mapFileName, mapFileSid, mappoolZipName, oppPoolLink } from "@/lib/mappool";
 import type { MapSelection } from "@/lib/types";
 
 /** 图池批量下载（打包为 zip） */
-export function BulkDownload({ maps, className }: { maps: MapSelection[]; className?: string }) {
+export function BulkDownload({
+  maps,
+  season,
+  category,
+  className,
+}: {
+  maps: MapSelection[];
+  season: string;
+  category: string;
+  className?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
@@ -42,7 +52,7 @@ export function BulkDownload({ maps, className }: { maps: MapSelection[]; classN
       }
       if (okCount > 0) {
         const out = await zip.generateAsync({ type: "blob" });
-        downloadBlob(out, `mappool_${new Date().toISOString().slice(0, 10)}.zip`);
+        downloadBlob(out, mappoolZipName(season, category));
         toast({ title: "图池已下载", description: `成功 ${okCount} / 共 ${downloadables.length}` });
       } else {
         toast({ variant: "destructive", title: "下载失败", description: "没有可下载的谱面" });

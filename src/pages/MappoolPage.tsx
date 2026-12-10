@@ -638,7 +638,7 @@ export default function MappoolPage() {
             : "ml-auto border-t-0 pt-0 [&_button]:h-10 [&_button]:px-4 [&_button]:text-sm [&_a]:h-10 [&_a]:px-4 [&_a]:text-sm",
         )}
       >
-        <BulkDownload maps={loading ? [] : (data ?? [])} />
+        <BulkDownload maps={loading ? [] : (data ?? [])} season={season} category={category} />
         <OppPoolButton season={season} category={category} className={compact ? "max-sm:hidden" : ""} />
       </div>
     </div>

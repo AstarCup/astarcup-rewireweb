@@ -6,7 +6,7 @@ import type { MapSelection } from "@/lib/types";
 import { expandModsText, type RefMod } from "@/lib/ref";
 import { site } from "@/lib/site";
 import { getDifficultyColor } from "@/lib/difficultyColor";
-import { MODS_ORDER } from "@/lib/types";
+import { CATEGORY_LABEL, MODS_ORDER } from "@/lib/types";
 import { MOD_DISPLAY, modBase } from "@/lib/mods";
 import { fmtMmss } from "@/lib/utils";
 
@@ -121,4 +121,11 @@ export function modLabel(map: Pick<MapSelection, "modGroup" | "modPosition">): s
   const group = (map.modGroup ?? "NM").toUpperCase() || "NM";
   const pos = Number(map.modPosition ?? 0);
   return pos > 0 ? `${group}${pos}` : group;
+}
+
+/** 图池打包文件名：mappool_s1_qua.zip */
+export function mappoolZipName(season: string, category: string): string {
+  const s = (season || "all").toLowerCase();
+  const c = (CATEGORY_LABEL[category] ?? (category || "all")).toLowerCase();
+  return `mappool_${s}_${c}.zip`;
 }
