@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   startTransition,
   useCallback,
   useEffect,
@@ -46,7 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { useCrudDelete } from "@/hooks/useCrudDelete";
-import { useAudioContext } from "@/hooks/useAudioContext";
+import { useAutoReplayPreview } from "@/components/mappool/useAutoReplayPreview";
 
 import { cn, fmt } from "@/lib/utils";
 import { groupMaps, modFilterOptions as buildModFilterOptions } from "@/lib/mappool";
@@ -73,10 +71,6 @@ import { useMapStatsForm } from "./mappool/useMapStatsForm";
 import { statFormValues } from "./mappool/helpers";
 import { MapCardView, MapTableView, type MapViewActions } from "./mappool/views";
 import { EmptyHint } from "@/components/staff/EmptyHint";
-// replayviewer-js / jszip 体积较大，只有点封面预览时才加载，避免拖慢选图页首屏
-const AutoReplayDialog = lazy(() => import("./mappool/AutoReplayDialog"));
-/** 空评论数组保持稳定引用，避免 memo 的 ReplayComments 每次预览重渲染都失效 */
-const EMPTY_COMMENTS: MapComment[] = [];
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
@@ -662,25 +656,7 @@ export default function MapSelectionManagement() {
   const [commentTarget, setCommentTarget] = useState<MapSelection | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<MapSelection | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MapSelection | null>(null);
-  const [previewTarget, setPreviewTarget] = useState<MapSelection | null>(null);
-  // AudioContext 必须在用户点击封面的手势里创建，否则会被自动播放策略拦住。
-  // useAudioContext 复用单例并负责 resume；这里保留 ref 仅用于卸载时关闭。
-  const ensureAudioContext = useAudioContext();
-  const previewCtxRef = useRef<AudioContext | null>(null);
-  const onPreview = useCallback(
-    (m: MapSelection) => {
-      previewCtxRef.current = ensureAudioContext();
-      setPreviewTarget(m);
-    },
-    [ensureAudioContext],
-  );
-  useEffect(
-    () => () => {
-      previewCtxRef.current?.close().catch(() => {});
-      previewCtxRef.current = null;
-    },
-    [],
-  );
+  const { openPreview, previewDialog } = useAutoReplayPreview({ commentsByMap });
 
   // 稳定的 actions 引用：避免弹窗/输入状态变化时整张列表跟着重渲染
   const viewActions = useMemo<MapViewActions>(
@@ -691,9 +667,9 @@ export default function MapSelectionManagement() {
       onAdjust: setAdjustTarget,
       onDelete: setDeleteTarget,
       onCopyBid: copyBid,
-      onPreview,
+      onPreview: openPreview,
     }),
-    [toggleApproved, togglePadding, copyBid, onPreview],
+    [toggleApproved, togglePadding, copyBid, openPreview],
   );
 
   if (!seasonReady || loading) return <LoadingBlock label="加载选图中…" />;
@@ -1090,22 +1066,7 @@ export default function MapSelectionManagement() {
         onSaved={load}
       />
 
-      {/* 封面 Auto 预览：replayviewer-js + Sayobot 谱面（按需加载） */}
-      <Suspense fallback={null}>
-        {previewTarget && (
-          <AutoReplayDialog
-            open
-            onOpenChange={(o) => {
-              if (o) return;
-              setPreviewTarget(null);
-              // 不关闭 AudioContext：下次预览复用，命中皮肤解码缓存
-            }}
-            map={previewTarget}
-            comments={commentsByMap[String(previewTarget.id)] ?? EMPTY_COMMENTS}
-            audioContext={previewCtxRef.current}
-          />
-        )}
-      </Suspense>
+      {previewDialog}
 
       {/* 阶段统计弹窗（点击统计按钮打开） */}
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>

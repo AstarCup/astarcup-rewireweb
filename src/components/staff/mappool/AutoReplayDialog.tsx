@@ -27,6 +27,10 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { toast } from "@/hooks/use-toast";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { MapComment, MapSelection, RawMod } from "@/lib/types";
+import {
+  createMiniBeatLaneOverlay,
+  type MiniBeatLaneController,
+} from "@/components/mappool/miniBeatLane";
 import { ReplayComments, ReplayMapInfo } from "./ReplayInfoPanel";
 
 // DT/HT 的音频变速放到 worker 里做，避免切换倍率时主线程卡顿。
@@ -136,6 +140,39 @@ function drawCurrentFrame(s: CoreSession) {
 function fmtTime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+const PREVIEW_LOGICAL_WIDTH = 1280;
+const PREVIEW_LOGICAL_HEIGHT = 720;
+
+/**
+ * 画布是 object-contain 的；把浏览器坐标换算成 1280×720 的逻辑坐标。
+ * 这样全屏/不同帧尺寸下，迷你轨道 hover/click 的命中区都能对上。
+ */
+function pointerToPreviewPoint(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+): { x: number; y: number } {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return { x: -1, y: -1 };
+  const previewAspect = PREVIEW_LOGICAL_WIDTH / PREVIEW_LOGICAL_HEIGHT;
+  const boxAspect = rect.width / rect.height;
+  let contentWidth = rect.width;
+  let contentHeight = rect.height;
+  let contentLeft = rect.left;
+  let contentTop = rect.top;
+  if (boxAspect > previewAspect) {
+    contentWidth = rect.height * previewAspect;
+    contentLeft += (rect.width - contentWidth) / 2;
+  } else if (boxAspect < previewAspect) {
+    contentHeight = rect.width / previewAspect;
+    contentTop += (rect.height - contentHeight) / 2;
+  }
+  return {
+    x: ((clientX - contentLeft) / contentWidth) * PREVIEW_LOGICAL_WIDTH,
+    y: ((clientY - contentTop) / contentHeight) * PREVIEW_LOGICAL_HEIGHT,
+  };
 }
 
 /** 图池里的 mod 字符串（如 "HD+HR"）→ osu!stable mod bitmask。 */
@@ -314,8 +351,8 @@ export interface AutoReplayDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   map: MapSelection | null;
-  /** 该选图的评论，显示在右侧评论栏 */
-  comments: MapComment[];
+  /** 该选图的评论，显示在右侧评论栏；不传时隐藏评论栏（公开页复用） */
+  comments?: MapComment[];
   /** 必须在用户点击（cover 按钮）时创建，满足浏览器音频自动播放策略。 */
   audioContext: AudioContext | null;
 }
@@ -345,6 +382,7 @@ export default function AutoReplayDialog({
   const ctxRef = useRef<AudioContext | null>(null);
   const localCtxRef = useRef<AudioContext | null>(null);
   const currentMapRef = useRef<MapSelection | null>(null);
+  const laneRef = useRef<MiniBeatLaneController | null>(null);
   const [quality, setQuality] = useStoredState<QualityLevel>("replayviewer_quality", "auto");
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
@@ -403,6 +441,7 @@ export default function AutoReplayDialog({
     pendingSeekRef.current = null;
     sessionRef.current?.destroy();
     sessionRef.current = null;
+    laneRef.current = null;
     setPlaying(false);
     setPlayProgress(0);
     setDurationMs(0);
@@ -517,6 +556,23 @@ export default function AutoReplayDialog({
         applySessionVolume(session, volumeRef.current);
         setDurationMs(session.player.durationMs);
 
+        // 迷你节拍轨道：std/catch 显示，taiko/mania 不显示。
+        // 画布左上角，数据完全来自谱面实际 hit object；不修改 replayviewer-js。
+        if (beatmap.mode === 0 || beatmap.mode === 2) {
+          try {
+            const lane = createMiniBeatLaneOverlay({
+              beatmap,
+              mode: beatmap.mode,
+              skin,
+              modDiff,
+            });
+            laneRef.current = lane;
+            session.renderer.options.hudOverlay = lane.draw;
+          } catch (err) {
+            console.warn("迷你节拍轨道初始化失败", err);
+          }
+        }
+
         session.renderer.start();
         session.player.setClockFn(session.audioSync.clockFn);
         await session.audioSync.playFrom(0);
@@ -618,6 +674,12 @@ export default function AutoReplayDialog({
       s.renderer.start();
       setPlaying(true);
     }
+  }, []);
+
+  /** 暂停时 renderer 不跑 rAF；轨道 hover/固定状态变化后手动补一帧。 */
+  const redrawIfPaused = useCallback(() => {
+    const s = sessionRef.current;
+    if (s && !s.player.isPlaying) drawCurrentFrame(s);
   }, []);
 
   // 控制条自动隐藏：播放中 2.5s 无操作淡出，暂停时常驻
@@ -742,7 +804,11 @@ export default function AutoReplayDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-7xl overflow-hidden p-0">
-        <div className="grid grid-cols-1 lg:max-h-[88vh] lg:grid-cols-[minmax(0,1fr)_340px] lg:overflow-hidden">
+        <div
+          className={`grid grid-cols-1 lg:max-h-[88vh] lg:overflow-hidden ${
+            comments !== undefined ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""
+          }`}
+        >
           <div className="min-w-0 lg:overflow-y-auto">
             <div
               ref={stageRef}
@@ -754,8 +820,27 @@ export default function AutoReplayDialog({
         >
           <canvas
             ref={canvasRef}
+            onPointerMove={(e) => {
+              if (e.pointerType === "touch") return;
+              const lane = laneRef.current;
+              if (!lane) return;
+              const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
+              if (lane.pointerMove(point.x, point.y)) redrawIfPaused();
+            }}
+            onPointerLeave={() => {
+              const lane = laneRef.current;
+              if (lane && lane.pointerLeave()) redrawIfPaused();
+            }}
             onPointerUp={(e) => {
               showControls();
+              const lane = laneRef.current;
+              if (lane) {
+                const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
+                if (lane.pointerUp(point.x, point.y, e.pointerType === "touch").handled) {
+                  redrawIfPaused();
+                  return;
+                }
+              }
               if (e.pointerType === "touch") {
                 // 移动端双击暂停/播放，单击只唤出控制条
                 const now = Date.now();
@@ -922,7 +1007,7 @@ export default function AutoReplayDialog({
             </div>
             <ReplayMapInfo map={map} />
           </div>
-          <ReplayComments comments={comments} />
+          {comments !== undefined && <ReplayComments comments={comments} />}
         </div>
       </DialogContent>
     </Dialog>

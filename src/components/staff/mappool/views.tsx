@@ -1,7 +1,6 @@
 import { memo, useState, type ReactElement } from "react";
 import {
   CircleArrowRight,
-  CirclePlay,
   Clipboard,
   Download,
   Globe,
@@ -29,6 +28,7 @@ import { fmtLength, osuMapUrl, sayobotUrl, starColor } from "./helpers";
 import { ModStatCard, groupStats } from "./stats";
 import { MapInfo, MapStatsGrid, ModGroupHeader } from "./MapDetailParts";
 import { mapStatCells } from "./mapStatCells";
+import { ReplayPlayButton } from "@/components/mappool/ReplayPlayButton";
 
 /** 表格 / 卡片视图共用的操作回调 */
 export interface MapViewActions {
@@ -235,21 +235,11 @@ export const MapTableView = memo(function MapTableView({
                             ) : (
                               <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
                             )}
-                            {/* 封面中心：Auto 预览按钮（原创/定制图没有 sid，无法从 Sayobot 取谱） */}
-                            {m.beatmapsetId != null && m.beatmapsetId > 0 && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  actions.onPreview(m);
-                                }}
-                                title="Auto 预览（replayviewer-js）"
-                                aria-label={`Auto 预览 ${m.artist ?? ""} - ${m.title}`}
-                                className="absolute inset-0 m-auto grid h-6 w-6 place-items-center text-white opacity-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] transition group-hover:opacity-100 hover:scale-110 focus-visible:opacity-100"
-                              >
-                                <CirclePlay className="h-6 w-6" strokeWidth={2} />
-                              </button>
-                            )}
+                            <ReplayPlayButton
+                              map={m}
+                              onPreview={actions.onPreview}
+                              variant="table"
+                            />
                             {/* 状态：绝对定位到封面右上角 */}
                             <span className="absolute -top-1 -right-1 flex flex-col items-end gap-0.5">
                               {m.approved ? (
@@ -447,21 +437,7 @@ const MapCardItem = memo(function MapCardItem({
             className="h-full w-full object-cover"
           />
         )}
-        {/* 封面中心：Auto 预览按钮（原创/定制图没有 sid，无法从 Sayobot 取谱） */}
-        {map.beatmapsetId != null && map.beatmapsetId > 0 && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.onPreview(map);
-            }}
-            title="Auto 预览（replayviewer-js）"
-            aria-label={`Auto 预览 ${map.artist ?? ""} - ${map.title}`}
-            className="absolute inset-0 m-auto grid h-12 w-12 place-items-center text-white opacity-100 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] transition hover:scale-110 min-[768px]:opacity-0 min-[768px]:group-hover:opacity-100"
-          >
-            <CirclePlay className="h-11 w-11" strokeWidth={2} />
-          </button>
-        )}
+        <ReplayPlayButton map={map} onPreview={actions.onPreview} variant="card" />
         {map.approved && (
           <span className="absolute right-3 top-2 rounded-lg bg-pc-teal/90 px-2 py-0.5 text-xs font-bold text-pc-cream">
             过审

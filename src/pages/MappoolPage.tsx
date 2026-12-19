@@ -47,6 +47,8 @@ import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper 
 import { EmptyState } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { BulkDownload, OppPoolButton } from "@/components/mappool/MapPoolTools";
+import { ReplayPlayButton } from "@/components/mappool/ReplayPlayButton";
+import { useAutoReplayPreview } from "@/components/mappool/useAutoReplayPreview";
 import ModChips from "@/components/staff/mappool/ModChips";
 
 type ViewMode = "card" | "table";
@@ -221,7 +223,15 @@ function statCell({
   );
 }
 
-function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }) {
+function MapCard({
+  map,
+  useUnicode,
+  onPreview,
+}: {
+  map: MapSelection;
+  useUnicode: boolean;
+  onPreview: (map: MapSelection) => void;
+}) {
   const title = displayTitle(map, useUnicode);
   const copyBid = () => void copyText(String(map.beatmapId), " BID");
   /** 该图的 mod 主色：徽章底色 + 数据格 10% 底色都用它 */
@@ -243,6 +253,7 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
             </span>
           </div>
         )}
+        <ReplayPlayButton map={map} onPreview={onPreview} variant="card" alwaysVisible />
         {/* 原创 / 定制：绝对定位到封面右上角 */}
         {(map.isOrigin || map.isCustome) && (
           <span className="absolute right-2 top-2 flex flex-col items-end gap-1">
@@ -390,7 +401,15 @@ function MapCard({ map, useUnicode }: { map: MapSelection; useUnicode: boolean }
   );
 }
 
-function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean }) {
+function MapTable({
+  group,
+  useUnicode,
+  onPreview,
+}: {
+  group: ModGroup;
+  useUnicode: boolean;
+  onPreview: (map: MapSelection) => void;
+}) {
   // 列是否展示“物件数”由整组决定，保证 th 与 td 数量一致
   const showObjs = group.items.some((m) => m.moddedStats?.totalHitObjects != null);
   // 表头底色跟随该组的 MOD 配色（th 继承行文字色，浅色 mod 自动用深色字）
@@ -428,7 +447,7 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                   void copyText(String(m.beatmapId), " BID");
                 }}
                 title="点击复制 BID"
-                className="cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
+                className="group cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
               >
                 <td className="relative overflow-visible px-4 py-3">
                   <span className="relative inline-flex items-start">
@@ -460,6 +479,12 @@ function MapTable({ group, useUnicode }: { group: ModGroup; useUnicode: boolean 
                     ) : (
                       <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
                     )}
+                    <ReplayPlayButton
+                      map={m}
+                      onPreview={onPreview}
+                      variant="table"
+                      alwaysVisible
+                    />
                     {(m.isOrigin || m.isCustome) && (
                       <span className="absolute -right-1 -top-1 flex flex-col items-end gap-0.5">
                         {m.isOrigin && (
@@ -540,6 +565,7 @@ export default function MappoolPage() {
     storage: localStorage,
   });
   const useUnicode = unicodeRaw === "1";
+  const { openPreview, previewDialog } = useAutoReplayPreview();
 
   // 与全局「返回顶部」按钮同步：它出现时筛选按钮让位到左侧，未出现时右移到它的位置
   const [backToTopVisible, setBackToTopVisible] = useState(false);
@@ -777,7 +803,12 @@ export default function MappoolPage() {
                       <GroupBackdrop mod={g.mod} />
                       <div className="relative z-10 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {g.items.map((m) => (
-                          <MapCard key={m.id} map={m} useUnicode={useUnicode} />
+                          <MapCard
+                            key={m.id}
+                            map={m}
+                            useUnicode={useUnicode}
+                            onPreview={openPreview}
+                          />
                         ))}
                       </div>
                       <ModWordmarkKnockout mod={g.mod} />
@@ -790,7 +821,7 @@ export default function MappoolPage() {
                     <div className="relative z-10">
                       <GroupBackdrop mod={g.mod} />
                       <div className="relative z-10">
-                        <MapTable group={g} useUnicode={useUnicode} />
+                        <MapTable group={g} useUnicode={useUnicode} onPreview={openPreview} />
                       </div>
                       <ModWordmarkKnockout mod={g.mod} />
                     </div>
@@ -833,6 +864,7 @@ export default function MappoolPage() {
             {filterControls(true)}
           </PopoverContent>
         </Popover>
+        {previewDialog}
       </div>
     </div>
   );
