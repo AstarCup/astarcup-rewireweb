@@ -1,0 +1,123 @@
+/* =========================================================
+ * 选手名单：纸质选手卡（斜切圆角 / 分层底纸 / 票根撕线）
+ * ========================================================= */
+
+/* 按可用宽度自动决定列数：空间越宽，每行放下的选手卡越多 */
+.roster-masonry {
+  column-width: 19rem;
+  column-gap: 1.25rem;
+}
+
+.roster-card {
+  --roster-accent: var(--pc-teal);
+  --roster-tilt: 0deg;
+  --roster-radius: 28px 10px 28px 10px;
+  position: relative;
+  z-index: 0;
+  transform: rotate(var(--roster-tilt));
+  transition: transform 200ms ease-out;
+}
+
+/* 角朝向相反的卡片，让名单不像一整块规整的网格 */
+.roster-card--reverse {
+  --roster-radius: 10px 28px 10px 28px;
+}
+
+.roster-card:hover,
+.roster-card:focus-within {
+  z-index: 5;
+  transform: translateY(-3px) rotate(0deg);
+}
+
+.roster-card__button {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: var(--roster-radius);
+  text-align: left;
+}
+
+.roster-card__button:focus-visible {
+  outline: 2px solid var(--pc-primary);
+  outline-offset: 5px;
+}
+
+.roster-card__under {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--roster-radius);
+  pointer-events: none;
+  transition: transform 200ms ease-out;
+}
+
+.roster-card__under--shadow {
+  background: rgba(45, 45, 45, 0.11);
+  transform: translate(3px, 4px);
+}
+
+.roster-card__under--color {
+  background: var(--roster-accent);
+  opacity: 0.78;
+  transform: translate(7px, 7px) rotate(1.1deg);
+}
+
+.roster-card:hover .roster-card__under--shadow,
+.roster-card:focus-within .roster-card__under--shadow {
+  transform: translate(5px, 6px);
+}
+
+.roster-card:hover .roster-card__under--color,
+.roster-card:focus-within .roster-card__under--color {
+  transform: translate(10px, 10px) rotate(2.2deg);
+}
+
+.roster-card__front {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border: 2px solid var(--pc-border);
+  border-radius: var(--roster-radius);
+  background: var(--pc-white);
+  transition: transform 200ms ease-out;
+}
+
+.roster-card__cover-fallback {
+  background-color: color-mix(in srgb, var(--roster-accent) 48%, var(--pc-paper));
+  background-image:
+    radial-gradient(circle at 78% 24%, rgba(255, 253, 249, 0.38) 0 11%, transparent 12%),
+    repeating-linear-gradient(118deg, transparent 0 13px, rgba(45, 45, 45, 0.06) 13px 15px);
+}
+
+.roster-card__cover {
+  transition: transform 300ms ease-out;
+}
+
+.roster-card:hover .roster-card__cover {
+  transform: scale(1.045);
+}
+
+/* 票根两侧的半圆缺口：用纸色盖出，配合中间的撕线 */
+.roster-card__notch {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 999px;
+  background: var(--pc-paper);
+  pointer-events: none;
+}
+
+.roster-card__notch--left {
+  left: -11px;
+}
+
+.roster-card__notch--right {
+  right: -11px;
+}
+
+.roster-card__hit {
+  border-radius: var(--roster-radius);
+}

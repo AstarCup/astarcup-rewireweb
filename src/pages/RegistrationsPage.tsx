@@ -4,13 +4,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Copy, ExternalLink, Globe, MapPin, SmilePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import UserAvatar from "@/components/UserAvatar";
-import ProfileCard from "@/components/shared/ProfileCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   Select,
@@ -54,6 +54,70 @@ function RegistrationBadge({ status }: { status?: string | null }) {
 
 function coverUrl(p: SessionUser): string | null {
   return p.cover?.customUrl || p.cover?.url || null;
+}
+
+/** 名单里的纸张点缀色：同一名选手始终拿到同一套配色与形状 */
+const ROSTER_ACCENTS = [
+  "var(--pc-teal)",
+  "var(--pc-yellow)",
+  "var(--pc-blue)",
+  "var(--pc-primary)",
+] as const;
+const ROSTER_TILTS = [-0.9, -0.45, 0.45, 0.75, -0.3] as const;
+const ROSTER_COVER_HEIGHTS = ["h-[104px]", "h-[122px]", "h-[138px]"] as const;
+
+function hashString(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/** 卡片与详情页共用同一套外观参数，保证点开前后是同一张“纸” */
+function rosterLook(osuId: string) {
+  const seed = hashString(osuId);
+  return {
+    accent: ROSTER_ACCENTS[seed % ROSTER_ACCENTS.length],
+    tilt: ROSTER_TILTS[seed % ROSTER_TILTS.length],
+    reverseShape: ((seed >>> 2) & 1) === 1,
+    coverHeight: ROSTER_COVER_HEIGHTS[(seed >>> 5) % ROSTER_COVER_HEIGHTS.length],
+  };
+}
+
+/** 拆出开头的战队前缀（如 [SHK]）；只有后面确实还有名字时才拆 */
+function splitPlayerName(username: string) {
+  const match = username.match(/^\[([^\]]+)\]\s*(.+)$/);
+  const name = match?.[2].trim();
+  if (!match || !name) return { name: username, tag: null };
+  return { name, tag: match[1] };
+}
+
+/** PP 数字：小数位缩小，整数位保持视觉重量 */
+function PpNumber({ value, className }: { value: number | null | undefined; className?: string }) {
+  const [whole, fraction] = fmtInt(value).split(".");
+  return (
+    <span className={cn("tabular-nums", className)}>
+      {whole}
+      {fraction && <span className="text-[0.6em] tracking-[-0.02em]">.{fraction}</span>}
+    </span>
+  );
+}
+
+/** 名字上方的战队小标签：绝对定位使用，不占名字行高度 */
+function ClanBadge({ tag, className }: { tag: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 border-(--pc-border) bg-(--pc-white) px-2 py-0.5 text-[10px] font-black uppercase leading-none tracking-[0.12em] text-(--pc-ink) shadow-[2px_2px_0_rgba(0,0,0,0.14)]",
+        className,
+      )}
+    >
+      <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-[var(--roster-accent)]" />
+      {tag}
+    </span>
+  );
 }
 
 /** 已结束赛季需拉全量用户（不限报名状态） */
@@ -134,6 +198,8 @@ function PlayerCard({
   // 只有「使用 g0v0 比赛」开启时才展示 g0v0 绑定信息
   const showGv0 = String(settings?.use_gv0 ?? false) === "true";
   const cardRef = useRef<HTMLDivElement>(null);
+  const { accent, tilt, reverseShape, coverHeight } = rosterLook(player.osuId);
+  const { name, tag } = splitPlayerName(player.username);
   // 放置模式下跟随鼠标的预览位置（0–1）
   const [preview, setPreview] = useState<{ x: number; y: number } | null>(null);
   const placingSrc = placingToken ? EMOJI_MAP[placingToken] : undefined;
@@ -199,7 +265,13 @@ function PlayerCard({
       <HoverCardTrigger asChild>
         <div
           ref={cardRef}
-          className="group relative h-full"
+          className={cn("roster-card group", reverseShape && "roster-card--reverse")}
+          style={
+            {
+              "--roster-accent": accent,
+              "--roster-tilt": `${tilt}deg`,
+            } as CSSProperties
+          }
           onPointerDown={onCardPointerDown}
           onPointerMove={onCardPointerMove}
           onPointerUp={onCardPointerUp}
@@ -214,45 +286,137 @@ function PlayerCard({
               }
               onSelect(player);
             }}
-            className="block h-full w-full text-left"
+            className="roster-card__button"
           >
-            <ProfileCard
-              username={player.username}
-              osuId={player.osuId}
-              avatarUrl={player.avatarUrl}
-              coverUrl={cover}
-              subtitle={`${player.country ?? "-"} · ${fmtInt(player.pp)}pp`}
-              coverTopLeft={
-                <>
+            <span aria-hidden className="roster-card__under roster-card__under--shadow" />
+            <span aria-hidden className="roster-card__under roster-card__under--color" />
+            <div className="roster-card__front">
+              {/* 封面只留一条纸片照片，把版面让给名字和数据 */}
+              <div className="px-3 pt-3">
+                <div
+                  className={cn(
+                    "roster-card__cover-fallback relative overflow-hidden rounded-[18px] border-2 border-(--pc-border)",
+                    coverHeight,
+                  )}
+                >
+                  {cover && (
+                    <img
+                      src={cover}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="roster-card__cover h-full w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
                   <span
-                    title="世界排名"
-                    className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
-                  >
-                    <Globe className="h-3 w-3" />
-                    {player.globalRank != null ? fmtRank(player.globalRank) : "#-"}
-                  </span>
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2d2d2d]/25 via-transparent to-transparent"
+                  />
+                </div>
+              </div>
+
+              {player.registrationStatus !== "not_registered" && (
+                <div className="absolute right-4 top-4 z-10 -rotate-2">
+                  <RegistrationBadge status={player.registrationStatus} />
+                </div>
+              )}
+
+              <div className="relative z-[2] -mt-3 flex items-end gap-3 px-4">
+                <span className="relative shrink-0">
                   <span
-                    title="地区排名"
-                    className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
+                    aria-hidden
+                    className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-full bg-[var(--roster-accent)]"
+                  />
+                  <UserAvatar
+                    username={name}
+                    avatarUrl={player.avatarUrl}
+                    osuId={player.osuId}
+                    className="relative h-[70px] w-[70px] border-[3px] border-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.12)]"
+                    fallbackClassName="bg-pc-yellow/30 text-xl font-black text-(--pc-ink)"
+                    uppercase
+                  />
+                </span>
+                <div className="relative min-w-0 pb-1">
+                  {tag && (
+                    <ClanBadge
+                      tag={tag}
+                      className="absolute bottom-full left-0 z-10 mb-1 -rotate-2"
+                    />
+                  )}
+                  <p
+                    className="truncate text-[21px] font-black leading-tight text-(--pc-ink)"
+                    title={name}
                   >
-                    <MapPin className="h-3 w-3" />
-                    {player.countryRank != null ? fmtRank(player.countryRank) : "#-"}
-                  </span>
-                </>
-              }
-              coverTopRight={<RegistrationBadge status={player.registrationStatus} />}
-              footer={
-                showGv0 ? (
-                  <div className="mt-auto flex items-center gap-1.5 pt-2">
+                    {name}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-(--pc-faint)">
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--roster-accent)]"
+                    />
+                    <span className="truncate">{player.country || "未知地区"}</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* 票根撕线：把身份信息与排名数据分开 */}
+              <div className="relative mt-3">
+                <div className="border-t-2 border-dashed border-(--pc-border)" />
+                <span aria-hidden className="roster-card__notch roster-card__notch--left" />
+                <span aria-hidden className="roster-card__notch roster-card__notch--right" />
+              </div>
+
+              <div className="px-4 pb-4">
+                <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
+                      <span
+                        aria-hidden
+                        className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]"
+                      />
+                      PP
+                    </p>
+                    <PpNumber
+                      value={player.pp}
+                      className="mt-1 block font-display text-[29px] font-black leading-none text-(--pc-ink)"
+                    />
+                  </div>
+                  <div className="flex shrink-0 items-end gap-4">
+                    <div title="世界排名">
+                      <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-(--pc-faint)">
+                        <Globe className="h-3 w-3" aria-hidden />
+                        世界
+                      </p>
+                      <p className="mt-1 text-[15px] font-black leading-none tabular-nums text-(--pc-ink)">
+                        {player.globalRank != null ? fmtRank(player.globalRank) : "—"}
+                      </p>
+                    </div>
+                    <div title="地区排名">
+                      <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-(--pc-faint)">
+                        <MapPin className="h-3 w-3" aria-hidden />
+                        地区
+                      </p>
+                      <p className="mt-1 text-[15px] font-black leading-none tabular-nums text-(--pc-ink)">
+                        {player.countryRank != null ? fmtRank(player.countryRank) : "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {showGv0 && (
+                  <div className="mt-3 flex items-center gap-1.5 border-t-2 border-dashed border-(--pc-border) pt-2.5">
                     {player.guServerUserId || player.guServerUsername ? (
                       <Gv0Identity user={player} />
                     ) : (
-                      <span className="text-[11px] text-(--pc-faint)/70">未绑定 g0v0</span>
+                      <span className="text-[11px] text-(--pc-faint)/80">未绑定 g0v0</span>
                     )}
                   </div>
-                ) : undefined
-              }
-            />
+                )}
+              </div>
+            </div>
           </button>
 
           {/* 贴在卡片上的表情（绝对定位，0–1 相对坐标） */}
@@ -295,7 +459,7 @@ function PlayerCard({
             </div>
           )}
 
-          {/* 贴表情入口：只在登录后显示，hover 卡片时出现在封面右上 */}
+          {/* 贴表情入口：只在登录后显示，hover 卡片时出现在封面左上 */}
           {viewerOsuId && !placingToken && (
             <button
               type="button"
@@ -304,7 +468,7 @@ function PlayerCard({
                 e.stopPropagation();
                 onAddSticker(player);
               }}
-              className="absolute right-2 top-11 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-ink)/70 text-pc-cream shadow-[1px_1px_0_rgba(0,0,0,0.08)] group-hover:grid hover:border-pc-teal hover:text-white max-md:grid max-md:h-9 max-md:w-9"
+              className="absolute left-4 top-4 z-30 hidden h-7 w-7 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-white)/95 text-(--pc-slate) shadow-[1px_1px_0_rgba(0,0,0,0.08)] group-hover:grid hover:border-pc-teal hover:text-pc-teal max-md:grid max-md:h-9 max-md:w-9"
             >
               <SmilePlus className="h-4 w-4" />
             </button>
@@ -315,7 +479,7 @@ function PlayerCard({
             <button
               type="button"
               aria-label="点击卡片放置表情"
-              className="absolute inset-0 z-40 cursor-crosshair rounded-2xl bg-pc-primary/5 ring-2 ring-pc-primary/50"
+              className="roster-card__hit absolute inset-0 z-40 cursor-crosshair bg-pc-primary/5 ring-2 ring-pc-primary/50"
               onMouseMove={(e) => setPreview(ratio(e))}
               onMouseLeave={() => setPreview(null)}
               onClick={(e) => {
@@ -352,6 +516,205 @@ function PlayerCard({
         </HoverCardContent>
       )}
     </HoverCard>
+  );
+}
+
+/** 点开选手卡后的详情：放大的同一张“纸质档案”，数据层级与卡片保持一致 */
+function PlayerDossier({ player, settings }: { player: SessionUser; settings: Settings | null }) {
+  const look = rosterLook(player.osuId);
+  const cover = coverUrl(player);
+  const showGv0 = String(settings?.use_gv0 ?? false) === "true";
+  const { name, tag } = splitPlayerName(player.username);
+
+  return (
+    <div className="relative" style={{ "--roster-accent": look.accent } as CSSProperties}>
+      {/* 封面：与卡片一致，用一张有底纸的照片压住版面 */}
+      <div className="px-3 pt-3 md:px-4 md:pt-4">
+        <div className="relative">
+          <span
+            aria-hidden
+            className="absolute inset-0 translate-x-2 translate-y-2 rotate-[0.8deg] rounded-[24px] bg-[var(--roster-accent)] opacity-80"
+          />
+          <div className="roster-card__cover-fallback relative h-36 overflow-hidden rounded-[22px] border-2 border-(--pc-border) md:h-52">
+            {cover && (
+              <img
+                src={cover}
+                alt=""
+                decoding="async"
+                className="h-full w-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            )}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2d2d2d]/30 via-transparent to-transparent"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 头像与姓名 */}
+      <div className="relative z-[2] -mt-12 flex items-end gap-3 px-4 sm:gap-4 md:-mt-16 md:px-8">
+        <span className="relative shrink-0">
+          <span
+            aria-hidden
+            className="absolute inset-0 translate-x-2 translate-y-2 rounded-full bg-[var(--roster-accent)]"
+          />
+          <UserAvatar
+            username={name}
+            avatarUrl={player.avatarUrl}
+            osuId={player.osuId}
+            className="relative h-24 w-24 border-4 border-(--pc-white) shadow-[3px_3px_0_rgba(0,0,0,0.12)] md:h-32 md:w-32"
+            fallbackClassName="bg-pc-yellow/30 text-2xl font-black text-(--pc-ink) md:text-3xl"
+            uppercase
+          />
+        </span>
+        <div className="min-w-0 pb-1 md:pb-2">
+          <div className="relative flex flex-wrap items-center gap-2">
+            {tag && (
+              <ClanBadge
+                tag={tag}
+                className="absolute bottom-full left-0 z-10 mb-1 -rotate-2 md:text-[11px]"
+              />
+            )}
+            <DialogTitle className="text-[26px] font-black leading-tight text-(--pc-ink) md:text-4xl">
+              {tag && <span className="sr-only">{tag} </span>}
+              {name}
+            </DialogTitle>
+            <span className="-rotate-2">
+              <RegistrationBadge status={player.registrationStatus} />
+            </span>
+          </div>
+          <DialogDescription className="mt-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-(--pc-faint) md:text-xs">
+            <span
+              aria-hidden
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--roster-accent)]"
+            />
+            <span className="truncate">{player.country || "未知地区"}</span>
+          </DialogDescription>
+        </div>
+      </div>
+
+      {/* 票根撕线 */}
+      <div className="mx-4 mt-4 border-t-2 border-dashed border-(--pc-border) md:mx-8 md:mt-5" />
+
+      <div className="px-4 pb-6 pt-5 md:px-8 md:pb-8 md:pt-6">
+        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_280px] md:gap-6">
+          <div className="flex min-w-0 flex-col gap-4">
+            {/* PP 是绝对主角，排名退为右侧次级信息 */}
+            <div className="relative">
+              <span
+                aria-hidden
+                className="absolute inset-0 translate-x-1.5 translate-y-1.5 rotate-[0.5deg] rounded-[24px_10px_24px_10px] bg-[var(--roster-accent)] opacity-80"
+              />
+              <div className="relative overflow-hidden rounded-[24px_10px_24px_10px] border-2 border-(--pc-border) bg-(--pc-white) p-4 md:p-5">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-4 lg:grid-cols-[1.25fr_1fr_1fr]">
+                  <div className="col-span-2 min-w-0 lg:col-span-1 lg:border-r lg:border-dashed lg:border-(--pc-border) lg:pr-4">
+                    <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
+                      <span
+                        aria-hidden
+                        className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]"
+                      />
+                      PP
+                    </p>
+                    <PpNumber
+                      value={player.pp}
+                      className="mt-1.5 block font-display text-[48px] font-black leading-none text-(--pc-ink) lg:text-[54px]"
+                    />
+                  </div>
+                  <div className="min-w-0 lg:pl-4" title="世界排名">
+                    <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-(--pc-faint)">
+                      <Globe className="h-3 w-3" aria-hidden />
+                      世界排名
+                    </p>
+                    <p className="mt-1.5 font-display text-[24px] font-black leading-none tabular-nums text-(--pc-ink) lg:text-[26px]">
+                      {player.globalRank != null ? fmtRank(player.globalRank) : "—"}
+                    </p>
+                  </div>
+                  <div className="min-w-0 lg:pl-4" title="地区排名">
+                    <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-(--pc-faint)">
+                      <MapPin className="h-3 w-3" aria-hidden />
+                      地区排名
+                    </p>
+                    <p className="mt-1.5 font-display text-[24px] font-black leading-none tabular-nums text-(--pc-ink) lg:text-[26px]">
+                      {player.countryRank != null ? fmtRank(player.countryRank) : "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 账户与主页操作 */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void copyText(player.osuId, " osuID")}
+                title="点击复制 osuID"
+                className="group inline-flex h-10 items-center gap-2 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) px-3 text-left transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:border-pc-teal"
+              >
+                <span className="text-[10px] font-black tracking-[0.14em] text-(--pc-faint)">
+                  osuID
+                </span>
+                <span className="font-mono text-sm font-bold text-(--pc-ink)">{player.osuId}</span>
+                <Copy className="h-3.5 w-3.5 text-(--pc-faint) transition group-hover:text-pc-teal" />
+              </button>
+              <Button asChild variant="outline" size="sm" className="h-10">
+                <a href={site.urls.osuUser(player.osuId)} target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-4 w-4" />
+                  osu! 主页
+                </a>
+              </Button>
+            </div>
+
+            {/* 参赛赛季与 g0v0 绑定 */}
+            <div className="rounded-[20px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
+                参加过的赛季
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {(player.season ?? []).length > 0 ? (
+                  (player.season ?? []).map((s) => (
+                    <SeasonBadge key={s} season={s} label={seasonLabel(settings, s) || s} />
+                  ))
+                ) : (
+                  <span className="text-sm text-(--pc-faint)">—</span>
+                )}
+              </div>
+              {showGv0 && (
+                <div className="mt-3 border-t-2 border-dashed border-(--pc-border) pt-3">
+                  <p className="text-[10px] font-black tracking-[0.18em] text-(--pc-faint)">
+                    g0v0 服务器玩家
+                  </p>
+                  {player.guServerUserId || player.guServerUsername ? (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <Gv0Identity user={player} size="lg" />
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm font-bold text-(--pc-faint)">未绑定</p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <aside className="md:self-start">
+            <div className="rounded-[12px_28px_12px_28px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
+                  能力雷达
+                </p>
+                <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]" />
+              </div>
+              <div className="mt-1 flex justify-center">
+                <RadarChart skills={radarSkills(player)} size={260} />
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -486,7 +849,7 @@ export default function RegistrationsPage() {
 
   return (
     <div className="bg-(--pc-paper)">
-      <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
+      <div className="mx-auto w-full max-w-[1800px] px-4 py-10 md:px-8">
         <div className="mb-8 flex flex-wrap items-center gap-2">
           {/* 报名状态筛选：teal 选中态 + 每个 tab 内嵌计数，与 FilterTabs 的 primary/outline 样式不同，保留原按钮 */}
           {TABS.map((t) => (
@@ -528,26 +891,25 @@ export default function RegistrationsPage() {
         {loadingPlayers && <LoadingBlock label="正在加载参赛选手…" />}
         {error && <ErrorBlock message={error} onRetry={() => void loadUsers(isFinished)} />}
 
-        {!loadingPlayers && !error && visible.length === 0 && (
-          <EmptyState label="暂无玩家报名" />
-        )}
+        {!loadingPlayers && !error && visible.length === 0 && <EmptyState label="暂无玩家报名" />}
 
         {!loadingPlayers && !error && visible.length > 0 && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+          <div className="roster-masonry">
             {visible.map((p) => (
-              <PlayerCard
-                key={p.osuId}
-                player={p}
-                settings={settings}
-                stickers={stickers[p.osuId] ?? []}
-                placingToken={placing?.osuId === p.osuId ? placing.token : null}
-                viewerOsuId={user?.osuId ?? null}
-                isAdmin={isAdmin}
-                onSelect={setSelected}
-                onAddSticker={openStickerPicker}
-                onPlaceSticker={placeSticker}
-                onDeleteSticker={deleteSticker}
-              />
+              <div key={p.osuId} className="mb-6 break-inside-avoid">
+                <PlayerCard
+                  player={p}
+                  settings={settings}
+                  stickers={stickers[p.osuId] ?? []}
+                  placingToken={placing?.osuId === p.osuId ? placing.token : null}
+                  viewerOsuId={user?.osuId ?? null}
+                  isAdmin={isAdmin}
+                  onSelect={setSelected}
+                  onAddSticker={openStickerPicker}
+                  onPlaceSticker={placeSticker}
+                  onDeleteSticker={deleteSticker}
+                />
+              </div>
             ))}
           </div>
         )}
@@ -555,122 +917,10 @@ export default function RegistrationsPage() {
         <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
           {selected && (
             <DialogContent
-              className="max-h-[85dvh] max-w-4xl overflow-y-auto p-0"
-              closeClassName="border-2 border-(--pc-border) bg-(--pc-white) p-2 opacity-100 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] hover:-translate-y-0.5"
+              className="max-h-[88dvh] max-w-5xl overflow-y-auto p-0 md:rounded-[30px_14px_30px_14px]"
+              closeClassName="rounded-full border-2 border-(--pc-border) bg-(--pc-white) p-2 opacity-100 shadow-[2px_2px_0px_rgba(0,0,0,0.12)] hover:-translate-y-0.5"
             >
-              {/* 顶部封面 + 头像 + 名字/地区 + 右上操作 */}
-              <div className="relative">
-                <div
-                  className="h-28 w-full bg-cover bg-center bg-gradient-to-br from-pc-teal/30 to-pc-blue/30"
-                  style={
-                    coverUrl(selected)
-                      ? {
-                          backgroundImage:
-                            `url(${coverUrl(selected)}), ` +
-                            "linear-gradient(135deg, rgba(92,184,165,.45), rgba(107,127,181,.45))",
-                        }
-                      : undefined
-                  }
-                />
-                <div className="relative -mt-12 flex items-end gap-3 px-4 sm:gap-4 md:px-6">
-                  <UserAvatar
-                    username={selected.username}
-                    avatarUrl={selected.avatarUrl}
-                    osuId={selected.osuId}
-                    className="h-24 w-24 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)"
-                    fallbackClassName="bg-pc-yellow/30 text-2xl font-bold text-(--pc-ink)"
-                    uppercase
-                  />
-                  <div className="min-w-0 pb-1">
-                    <DialogTitle className="flex flex-wrap items-center gap-2">
-                      {selected.username}
-                      <RegistrationBadge status={selected.registrationStatus} />
-                    </DialogTitle>
-                    <DialogDescription className="mt-1">
-                      {selected.country ?? "未知地区"}
-                    </DialogDescription>
-                  </div>
-                </div>
-              </div>
-
-              {/* 左：数据 + 参加过赛季；右：雷达图 */}
-              <div className="grid gap-6 px-6 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_280px]">
-                <div className="flex flex-col gap-4">
-                  <div className="grid w-full grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-3">
-                      <p className="text-xs text-(--pc-faint)">PP</p>
-                      <p className="mt-1 font-sans text-2xl font-bold text-pc-blue">
-                        {fmtInt(selected.pp)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-3">
-                      <p className="text-xs text-(--pc-faint)">世界排名</p>
-                      <p className="mt-1 font-sans text-2xl font-bold text-(--pc-ink)">
-                        {selected.globalRank != null ? fmtRank(selected.globalRank) : "-"}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-(--pc-white) border-2 border-(--pc-border) p-3">
-                      <p className="text-xs text-(--pc-faint)">地区排名</p>
-                      <p className="mt-1 font-sans text-2xl font-bold text-(--pc-ink)">
-                        {selected.countryRank != null ? fmtRank(selected.countryRank) : "-"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void copyText(selected.osuId, " osuID")}
-                      className="group rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3 text-left transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:border-pc-teal"
-                      title="点击复制 osuID"
-                    >
-                      <span className="flex items-center justify-between text-xs text-(--pc-faint)">
-                        osuID
-                        <Copy className="h-3.5 w-3.5 opacity-60 transition group-hover:text-pc-teal group-hover:opacity-100" />
-                      </span>
-                      <span className="mt-1 block font-mono text-lg font-bold text-(--pc-ink)">
-                        {selected.osuId}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* 参加过的赛季 banner */}
-                  <div className="rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3">
-                    <p className="text-xs text-(--pc-faint)">参加过的赛季</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      {(selected.season ?? []).length > 0 ? (
-                        (selected.season ?? []).map((s) => (
-                          <SeasonBadge key={s} season={s} label={seasonLabel(settings, s) || s} />
-                        ))
-                      ) : (
-                        <span className="text-sm text-(--pc-faint)">—</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* osu! 主页：移到内容区，不再压在封面上 */}
-                  <Button asChild variant="outline" size="sm" className="w-full">
-                    <a href={site.urls.osuUser(selected.osuId)} target="_blank" rel="noreferrer">
-                      <ExternalLink className="h-4 w-4" />
-                      osu! 主页
-                    </a>
-                  </Button>
-
-                  {String(settings?.use_gv0 ?? false) === "true" && (
-                    <div className="w-full rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3">
-                      <p className="text-xs text-(--pc-faint)">g0v0 服务器玩家</p>
-                      {selected.guServerUserId || selected.guServerUsername ? (
-                        <div className="mt-1 flex items-center gap-2">
-                          <Gv0Identity user={selected} size="lg" />
-                        </div>
-                      ) : (
-                        <p className="mt-1 font-bold text-(--pc-faint)">未绑定</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex justify-center rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-3 md:self-start">
-                  <RadarChart skills={radarSkills(selected)} size={230} />
-                </div>
-              </div>
+              <PlayerDossier player={selected} settings={settings} />
             </DialogContent>
           )}
         </Dialog>
