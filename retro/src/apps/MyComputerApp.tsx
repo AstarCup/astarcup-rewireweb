@@ -5,7 +5,7 @@ import { useLauncher, type AppProps } from "@/lib/app-registry";
 import { useWindowManager } from "@/lib/window-manager";
 
 const FOLDER_APPS: { id: string; label: string; icon: XpIconName }[] = [
-  { id: "home", label: "Astracup 主页", icon: "browser" },
+  { id: "home", label: "AstarCup 主页", icon: "browser" },
   { id: "news", label: "资讯", icon: "news" },
   { id: "mappool", label: "图池", icon: "mappool" },
   { id: "schedule", label: "赛程", icon: "schedule" },
@@ -63,7 +63,7 @@ export default function MyComputerApp({ winId }: AppProps) {
     },
     {
       label: "帮助(H)",
-      items: [{ label: "关于 Astracup Retro", onClick: () => openApp("about") }],
+      items: [{ label: "关于 AstarCup Retro", onClick: () => openApp("about") }],
     },
   ];
 
@@ -141,7 +141,7 @@ export default function MyComputerApp({ winId }: AppProps) {
             </span>
           </button>
 
-          <div className="explorer-group">Astracup 应用</div>
+          <div className="explorer-group">AstarCup 应用</div>
           <div className="explorer-grid">
             {FOLDER_APPS.map((app) => (
               <button

@@ -342,7 +342,7 @@ export default function ContentManagement() {
                     id="news-title"
                     value={form.title}
                     onChange={(e) => setField("title", e.target.value)}
-                    placeholder="例如：AstraCup S2 开始报名"
+                    placeholder="例如：AstarCup S2 开始报名"
                   />
                 </div>
                 <div className="grid gap-2">

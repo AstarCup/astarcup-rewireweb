@@ -1,9 +1,9 @@
-// Astracup PWA service worker.
+// AstarCup PWA service worker.
 // 只在生产环境注册（见 src/main.tsx），不会影响 vite dev。
 // 策略：HTML 走 network-first（避免部署后拿到旧页面），静态资源走 stale-while-revalidate。
 // API / 文件 / 回放资源不拦截，避免影响登录态与动态内容。
 
-const CACHE = "astracup-shell-v1";
+const CACHE = "astarcup-shell-v1";
 const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 /** 这些路径含动态内容或大文件，交给浏览器自己处理 */
@@ -41,7 +41,13 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key.startsWith("astracup-") && key !== CACHE).map((key) => caches.delete(key)),
+        keys
+          .filter(
+            // 同时清理早期 astracup-* 拼写产生的缓存
+            (key) =>
+              (key.startsWith("astarcup-") || key.startsWith("astracup-")) && key !== CACHE,
+          )
+          .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
     })(),

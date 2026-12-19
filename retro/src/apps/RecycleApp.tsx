@@ -38,7 +38,7 @@ export default function RecycleApp({ winId }: AppProps) {
     },
     {
       label: "帮助(H)",
-      items: [{ label: "关于 Astracup Retro", onClick: () => openApp("about") }],
+      items: [{ label: "关于 AstarCup Retro", onClick: () => openApp("about") }],
     },
   ];
 

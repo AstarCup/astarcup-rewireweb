@@ -60,8 +60,8 @@ export default function Taskbar({
         <button
           type="button"
           className="taskbar__quickbtn"
-          title="启动 Internet Explorer（Astracup 主页）"
-          aria-label="打开 Astracup 主页"
+          title="启动 Internet Explorer（AstarCup 主页）"
+          aria-label="打开 AstarCup 主页"
           onClick={() => openApp("home")}
         >
           <XpIcon name="browser" size={18} />
@@ -97,7 +97,7 @@ export default function Taskbar({
       </div>
 
       <div className="taskbar__tray">
-        <a className="taskbar__switch" href={site.urls.main} title="切换到新版 Astracup">
+        <a className="taskbar__switch" href={site.urls.main} title="切换到新版 AstarCup">
           <XpIcon name="browser" size={14} />
           <span>返回新版</span>
         </a>

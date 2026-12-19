@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Astracup — 星域杯",
-  "short_name": "Astracup",
-  "description": "Astracup — 星域来了",
+  "name": "AstarCup — 星域杯",
+  "short_name": "AstarCup",
+  "description": "AstarCup — 星域来了",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "/",

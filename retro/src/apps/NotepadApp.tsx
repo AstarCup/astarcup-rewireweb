@@ -3,7 +3,7 @@ import XpMenuBar, { type XpMenu } from "@/components/ui/XpMenuBar";
 import { useLauncher, type AppProps } from "@/lib/app-registry";
 import { useWindowManager } from "@/lib/window-manager";
 
-const STORAGE_KEY = "astracup-retro:notepad";
+const STORAGE_KEY = "astarcup-retro:notepad";
 
 function loadText(): string {
   try {

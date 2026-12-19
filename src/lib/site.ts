@@ -8,7 +8,7 @@ const RETRO_URL =
 
 export const site = {
   /** 站点名（`/api/settings` 的 tournament_name 缺失时兜底） */
-  name: "Astracup",
+  name: "AstarCup",
   tagline: "星域来了，好急好急。",
 
   /** 外部站点与服务 */

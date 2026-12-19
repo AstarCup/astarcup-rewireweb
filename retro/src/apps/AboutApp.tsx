@@ -12,13 +12,13 @@ export default function AboutApp({ winId }: AppProps) {
       <div className="about-head">
         <XpIcon name="flag" size={56} />
         <div>
-          <h1>Astracup Retro</h1>
+          <h1>AstarCup Retro</h1>
           <p>Windows XP Luna 风格桌面</p>
         </div>
       </div>
       <div className="about-body app-scroll">
         <p>
-          Astracup 主题的 Windows XP 复古桌面，数据来自 rino.ink。
+          AstarCup 主题的 Windows XP 复古桌面，数据来自 rino.ink。
         </p>
         <SiteFooter />
       </div>

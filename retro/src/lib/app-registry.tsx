@@ -57,8 +57,8 @@ export interface AppDefinition {
 export const APPS: Record<string, AppDefinition> = {
   home: {
     id: "home",
-    title: "Astracup 主页",
-    label: "Astracup 主页",
+    title: "AstarCup 主页",
+    label: "AstarCup 主页",
     icon: "browser",
     width: 880,
     height: 700,
@@ -237,8 +237,8 @@ export const APPS: Record<string, AppDefinition> = {
   },
   about: {
     id: "about",
-    title: "关于 Astracup Retro",
-    label: "关于 Astracup Retro",
+    title: "关于 AstarCup Retro",
+    label: "关于 AstarCup Retro",
     icon: "about",
     width: 520,
     height: 400,

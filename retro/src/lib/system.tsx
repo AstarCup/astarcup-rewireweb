@@ -37,7 +37,7 @@ interface SystemValue {
 
 const SystemContext = createContext<SystemValue | undefined>(undefined);
 
-const WALLPAPER_KEY = "astracup-retro:wallpaper";
+const WALLPAPER_KEY = "astarcup-retro:wallpaper";
 
 function initialWallpaper(): string {
   try {

@@ -1,5 +1,5 @@
 /**
- * Typed API client for the Rust backend (astracup-backend).
+ * Typed API client for the Rust backend (astarcup-backend).
  * All requests go to same-origin paths (/api/...) proxied by Vite to the backend,
  * so the auth cookie (`astra_session`) is sent automatically.
  */

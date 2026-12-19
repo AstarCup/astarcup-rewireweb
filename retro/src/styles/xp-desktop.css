@@ -48,7 +48,7 @@
   align-items: center;
   gap: 3px;
   margin: 0;
-  padding: 4px 2px 3px;
+  padding: 4px 0 3px;
   border: 0;
   border-radius: 2px;
   background: transparent;
@@ -88,7 +88,7 @@
 }
 
 .dicon__label {
-  max-width: 74px;
+  max-width: 78px;
   padding: 1px 3px;
   color: #fff;
   text-shadow:

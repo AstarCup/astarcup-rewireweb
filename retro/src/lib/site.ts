@@ -4,7 +4,7 @@ const MAIN_URL =
   (import.meta.env.DEV ? "http://localhost:5173/" : "/");
 
 export const site = {
-  name: "Astracup",
+  name: "AstarCup",
   tagline: "星域来了，好急好急。",
   urls: {
     main: MAIN_URL,

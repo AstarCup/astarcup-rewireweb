@@ -83,7 +83,7 @@ export default function StartMenu({ onClose }: { onClose: () => void }) {
         >
           <UserAvatar src={avatar} size={48} alt={user?.username ?? "访客"} />
           <span className="startmenu__user">
-            {authLoading ? "正在检查登录状态…" : user?.username ?? "Astracup 访客"}
+            {authLoading ? "正在检查登录状态…" : user?.username ?? "AstarCup 访客"}
           </span>
         </button>
 

@@ -213,7 +213,7 @@ export default function MappoolApp() {
   const [fallbackTried, setFallbackTried] = useState(false);
   const [unicode, setUnicode] = useState(() => {
     try {
-      return window.localStorage.getItem("astracup-retro:mappool-unicode") === "1";
+      return window.localStorage.getItem("astarcup-retro:mappool-unicode") === "1";
     } catch {
       return false;
     }
@@ -221,7 +221,7 @@ export default function MappoolApp() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem("astracup-retro:mappool-unicode", unicode ? "1" : "0");
+      window.localStorage.setItem("astarcup-retro:mappool-unicode", unicode ? "1" : "0");
     } catch {
       // localStorage 不可用时忽略
     }

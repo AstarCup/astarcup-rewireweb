@@ -22,7 +22,7 @@ export default function BootScreen() {
     <div
       className="boot-screen"
       role="status"
-      aria-label="正在启动 Astracup Retro"
+      aria-label="正在启动 AstarCup Retro"
       onClick={finishBoot}
     >
       <div className="boot-logo">
@@ -32,7 +32,7 @@ export default function BootScreen() {
           <span className="boot-text__windows">
             Windows<span>XP</span>
           </span>
-          <span className="boot-text__edition">Astracup Retro Edition</span>
+          <span className="boot-text__edition">AstarCup Retro Edition</span>
         </div>
       </div>
       <div className="boot-progress" aria-hidden="true">

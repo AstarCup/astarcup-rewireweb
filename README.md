@@ -1,6 +1,6 @@
-# Astracup Web
+# AstarCup Web
 
-Astracup 赛事站前端，包含两套界面：
+AstarCup 赛事站前端，包含两套界面：
 
 - **新版主站**：`src/`，Vite + React。
 - **经典版 Retro**：`retro/`，Windows XP Luna 桌面，构建后挂载在主站 `/retro/` 下；详细说明见 [retro/README.md](retro/README.md)。
@@ -9,7 +9,7 @@ Astracup 赛事站前端，包含两套界面：
 
 ## 快速开始
 
-需要 Node.js ≥ 22，以及运行在 `http://localhost:4000` 的 `astracup-backend`。
+需要 Node.js ≥ 22，以及运行在 `http://localhost:4000` 的 AstarCup 后端（`astarcup-backend`）。
 
 ```bash
 npm install

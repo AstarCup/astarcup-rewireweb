@@ -78,7 +78,7 @@ export default function MappoolPanel() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [view, setView] = useState<"cards" | "table">(() => {
     try {
-      return window.localStorage.getItem("astracup-retro:admin-mappool-view") === "table"
+      return window.localStorage.getItem("astarcup-retro:admin-mappool-view") === "table"
         ? "table"
         : "cards";
     } catch {
@@ -88,7 +88,7 @@ export default function MappoolPanel() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem("astracup-retro:admin-mappool-view", view);
+      window.localStorage.setItem("astarcup-retro:admin-mappool-view", view);
     } catch {
       // localStorage 不可用时忽略
     }

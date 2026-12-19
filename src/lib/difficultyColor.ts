@@ -1,4 +1,4 @@
-// 难度星数颜色映射 (0.0 - 9.0，每 0.1 一个间隔)，移植自旧项目 astracup-web/src/lib/difficulty-colors.ts
+// 难度星数颜色映射 (0.0 - 9.0，每 0.1 一个间隔)，移植自旧前端项目。
 const DIFFICULTY_COLOR_MAP: Record<string, [number, number, number, number]> = {
   "0.0": [66, 142, 249, 255],
   "0.1": [67, 148, 255, 255],

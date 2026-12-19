@@ -4,7 +4,7 @@ export default function Logo({ className, full }: { className?: string; full?: b
   return (
     <img
       src={full ? "/assets/NewLogo/newLogo.svg" : "/assets/NewLogo/newSmLogo.svg"}
-      alt="astracup"
+      alt="AstarCup"
       className={cn(full ? "h-12 w-auto" : "h-9 w-9", className)}
     />
   );

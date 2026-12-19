@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineAlert } from "@/components/paper/paper";
 
-const TOKEN_KEY = "astracup_bind_token";
+const TOKEN_KEY = "astarcup_bind_token";
 
 /** 清空 token 时移除键，保持与旧版 sessionStorage.removeItem 相同语义 */
 const tokenStorage = {

@@ -5,7 +5,7 @@ export interface IconPosition {
   y: number;
 }
 
-export const ICON_STORAGE_KEY = "astracup-retro:icon-positions";
+export const ICON_STORAGE_KEY = "astarcup-retro:icon-positions";
 export const ICON_WIDTH = 78;
 export const ICON_HEIGHT = 86;
 const ICON_PADDING = 10;

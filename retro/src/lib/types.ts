@@ -1,5 +1,5 @@
 /**
- * 与 astracup-backend 对接的最小类型集合（字段为 camelCase，与后端 to_json 一致）。
+ * 与 astarcup-backend 对接的最小类型集合（字段为 camelCase，与后端 to_json 一致）。
  * 完整定义见旧项目 astarcup-rewireweb/src/lib/types.ts。
  */
 
