@@ -1,5 +1,6 @@
 node_modules
 dist
+public/retro
 *.local
 *.tsbuildinfo
 .env

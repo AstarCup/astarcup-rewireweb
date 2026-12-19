@@ -1,0 +1,232 @@
+:root {
+  color-scheme: light;
+  /* 与 lib/window-manager.tsx 的 TASKBAR_HEIGHT 保持一致 */
+  --taskbar-h: 34px;
+  /* Windows XP 时代：英文 Tahoma，中文宋体；不引入 Vista 之后的雅黑 / Segoe UI */
+  --font-xp: Tahoma, "SimSun", "宋体", "Noto Sans SC", sans-serif;
+  --xp-blue: #245edb;
+  --xp-blue-deep: #0a4fbf;
+  --xp-cream: #ece9d8;
+  --xp-link: #003399;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #000;
+  color: #000;
+  font-family: var(--font-xp);
+  font-size: 12px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+button:not(.dicon):focus-visible,
+a:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: -3px;
+}
+
+/* 复选框 / 单选框：样式取自 XP.css（MIT）的 Windows XP 主题 */
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 3px 0 0;
+  padding: 0;
+  border: 1px solid #1d5281;
+  border-radius: 1px;
+  background-color: #fff;
+  background-image: linear-gradient(135deg, #dcdcd7 0%, #fff 100%);
+  box-shadow: none;
+  position: relative;
+  vertical-align: middle;
+}
+
+input[type="radio"] {
+  border-radius: 50%;
+}
+
+input[type="checkbox"]:checked {
+  background-image: url("../assets/xp-css/checkmark.svg"),
+    linear-gradient(135deg, #dcdcd7 0%, #fff 100%);
+  background-position: center, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 11px 11px, 100% 100%;
+}
+
+input[type="radio"]:checked {
+  background-image: url("../assets/xp-css/radio-dot.svg"),
+    linear-gradient(135deg, #dcdcd7 0%, #fff 100%);
+  background-position: center, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 5px 5px, 100% 100%;
+}
+
+input[type="checkbox"]:not(:disabled):not(:active):hover,
+input[type="radio"]:not(:disabled):not(:active):hover {
+  box-shadow: inset -2px -2px #f8b636, inset 2px 2px #fedf9c;
+}
+
+input[type="checkbox"]:active,
+input[type="radio"]:active {
+  background-image: linear-gradient(135deg, #b0b0a7 0%, #e3e1d2 100%);
+}
+
+input[type="checkbox"]:checked:active {
+  background-image: url("../assets/xp-css/checkmark.svg"),
+    linear-gradient(135deg, #b0b0a7 0%, #e3e1d2 100%);
+  background-position: center, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 11px 11px, 100% 100%;
+}
+
+input[type="radio"]:checked:active {
+  background-image: url("../assets/xp-css/radio-dot.svg"),
+    linear-gradient(135deg, #b0b0a7 0%, #e3e1d2 100%);
+  background-position: center, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 5px 5px, 100% 100%;
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  border-color: #cac8bb;
+  background-color: #fff;
+  background-image: none;
+}
+
+input[type="checkbox"]:disabled:checked {
+  background-image: url("../assets/xp-css/checkmark-disabled.svg");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+}
+
+input[type="radio"]:disabled:checked {
+  background-image: url("../assets/xp-css/radio-dot-disabled.svg");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: 1px;
+}
+
+a {
+  color: var(--xp-link);
+}
+
+img {
+  max-width: 100%;
+}
+
+.xp-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  object-fit: contain;
+}
+
+.avatar {
+  display: inline-block;
+  flex: none;
+  border: 1px solid #8a98aa;
+  border-radius: 2px;
+  background: #fff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.site-footer {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid #d5e0ed;
+  color: #5b6a7c;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.site-footer__copy {
+  overflow-wrap: anywhere;
+}
+
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.site-footer__links a {
+  color: var(--xp-link);
+}
+
+.xp-season-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid #c8b46a;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fffbe8, #efd99a);
+  color: #6b4e00;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.xp-season-badge--img {
+  display: inline-block;
+  width: auto;
+  max-width: 140px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  object-fit: contain;
+}
+
+.radar-chart {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+::selection {
+  background: #0b61d8;
+  color: #fff;
+}

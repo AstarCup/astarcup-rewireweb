@@ -1,0 +1,24 @@
+/* 样式入口：按桌面/窗口/控件/应用拆分 */
+@import "./styles/base.css";
+@import "./styles/scrollbar.css";
+@import "./styles/xp-desktop.css";
+@import "./styles/xp-window.css";
+@import "./styles/xp-controls.css";
+@import "./styles/apps.css";
+@import "./styles/admin-overview.css";
+@import "./styles/admin-users.css";
+@import "./styles/admin-mappool.css";
+@import "./styles/admin-replays.css";
+@import "./styles/admin-content.css";
+@import "./styles/admin-matches.css";
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

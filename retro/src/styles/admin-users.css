@@ -1,0 +1,244 @@
+/* admin-users */
+
+/* ============================== 用户管理 ============================== */
+
+.admin-copy {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-copy:hover {
+  color: #0a3d91;
+  text-decoration: underline;
+}
+
+.admin-copy:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: 1px;
+}
+
+.admin-copy--muted {
+  color: #666;
+  font-size: 11px;
+}
+
+.admin-season-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 220px;
+}
+
+.admin-season-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid #aac5e9;
+  border-radius: 2px;
+  background: #f5f9ff;
+  color: #0a3d91;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* ============================== 工作人员 ============================== */
+
+.admin-add-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.admin-mini-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #44546a;
+  font-size: 11px;
+}
+
+.admin-mini-field .xp-input {
+  width: 140px;
+}
+
+.admin-add-grid__btn {
+  height: 22px;
+}
+
+/* ============================== 系统设置 ============================== */
+
+.admin-hint {
+  color: #66788e;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.admin-check .admin-hint {
+  margin-left: 4px;
+}
+
+.admin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.admin-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 70vh;
+  overflow: hidden;
+}
+
+.admin-modal__body {
+  padding: 8px 10px;
+  overflow: auto;
+}
+
+.admin-modal__meta {
+  margin-bottom: 6px;
+  color: #44546a;
+  font-size: 11px;
+}
+
+.admin-review-list {
+  border: 1px solid #d3dfec;
+}
+
+.admin-review-user {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border-bottom: 1px solid #edf2f8;
+}
+
+.admin-review-user:last-child {
+  border-bottom: 0;
+}
+
+.admin-review-user:nth-child(odd) {
+  background: #f7fbff;
+}
+
+.admin-review-user__name {
+  color: #22303f;
+  font-weight: 700;
+}
+
+.admin-review-user__id {
+  color: #5a6e85;
+  font-family: "Lucida Console", "Courier New", monospace;
+  font-size: 11px;
+}
+
+.admin-review-user .xp-badge {
+  margin-left: auto;
+}
+
+.admin-review-empty {
+  padding: 14px;
+  border: 1px dashed #c5d5e8;
+  text-align: center;
+}
+
+/* ============================== 后台摘要 / 补充信息 ============================== */
+
+.admin-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border: 1px solid #c7d3e2;
+  background: #f8fbff;
+  color: #44546a;
+  font-size: 11px;
+}
+
+.admin-summary__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid #dbe5f1;
+  border-radius: 2px;
+  background: #fff;
+  white-space: nowrap;
+}
+
+.admin-summary__item strong {
+  color: #0a3d91;
+  font-size: 13px;
+}
+
+.admin-summary__item--ok strong {
+  color: #1f6b1a;
+}
+
+.admin-summary__item--wait strong {
+  color: #7a5a00;
+}
+
+.admin-summary__item--admin strong {
+  color: #7a5200;
+}
+
+.admin-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.admin-cat-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid #b7c6d8;
+  border-radius: 2px;
+  background: #f4f7fb;
+  color: #56677d;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.admin-cat-chip strong {
+  color: #0a3d91;
+}
+
+.admin-interval-hint {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.admin-season-meta {
+  color: #44546a;
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.admin-season-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.admin-season-stats .xp-badge {
+  font-weight: 400;
+}

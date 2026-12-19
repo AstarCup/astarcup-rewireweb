@@ -1,0 +1,412 @@
+/* ============================== 窗口层 ============================== */
+
+.window-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  user-select: none;
+}
+
+.win {
+  position: absolute;
+  pointer-events: auto;
+  animation: win-open 130ms ease-out;
+}
+
+@keyframes win-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.win__frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.win__titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+}
+
+.win__icon {
+  flex: none;
+}
+
+.win__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.win__controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.win__btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font: inherit;
+  cursor: default;
+}
+
+.win__btn svg {
+  display: block;
+}
+
+.win__content {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  user-select: text;
+}
+
+/* ============================== XP Luna 皮肤 ============================== */
+
+.win--luna {
+  border-radius: 9px 9px 3px 3px;
+}
+
+.win--luna .win__frame {
+  border: 3px solid #0a5ce0;
+  border-top-color: #1470f2;
+  border-bottom-color: #0a4cbb;
+  border-radius: 9px 9px 3px 3px;
+  background: var(--xp-cream);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    3px 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.win--luna.is-active .win__frame {
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    4px 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+.win--luna .win__titlebar {
+  height: 27px;
+  padding: 3px 5px 3px 3px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(
+    180deg,
+    #0997ff 0%,
+    #0053ee 8%,
+    #0050ee 40%,
+    #0066ff 88%,
+    #0066ff 93%,
+    #005bff 95%,
+    #003dd7 96%,
+    #003dd7 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+  color: #fff;
+}
+
+.win--luna .win__title {
+  font-family: "Trebuchet MS", Tahoma, "SimSun", "宋体", sans-serif;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 1px 1px #0f1089;
+}
+
+.win--luna .win__controls {
+  gap: 2px;
+}
+
+.win--luna .win__btn {
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 21px 21px;
+  color: transparent;
+  box-shadow: none;
+}
+
+.win--luna .win__btn svg {
+  display: none;
+}
+
+.win--luna .win__btn--min {
+  background-image: url("../assets/xp-css/minimize.svg");
+}
+
+.win--luna .win__btn--min:hover {
+  background-image: url("../assets/xp-css/minimize-hover.svg");
+}
+
+.win--luna .win__btn--min:active {
+  background-image: url("../assets/xp-css/minimize-active.svg");
+}
+
+.win--luna .win__btn--max {
+  background-image: url("../assets/xp-css/maximize.svg");
+}
+
+.win--luna .win__btn--max:hover {
+  background-image: url("../assets/xp-css/maximize-hover.svg");
+}
+
+.win--luna .win__btn--max:active {
+  background-image: url("../assets/xp-css/maximize-active.svg");
+}
+
+.win--luna .win__btn--max[aria-label="还原"] {
+  background-image: url("../assets/xp-css/restore.svg");
+}
+
+.win--luna .win__btn--max[aria-label="还原"]:hover {
+  background-image: url("../assets/xp-css/restore-hover.svg");
+}
+
+.win--luna .win__btn--max[aria-label="还原"]:active {
+  background-image: url("../assets/xp-css/restore-active.svg");
+}
+
+.win--luna .win__btn--close {
+  background-image: url("../assets/xp-css/close.svg");
+}
+
+.win--luna .win__btn--close:hover {
+  background-image: url("../assets/xp-css/close-hover.svg");
+}
+
+.win--luna .win__btn--close:active {
+  background-image: url("../assets/xp-css/close-active.svg");
+}
+
+.win--luna .win__content {
+  background: var(--xp-cream);
+}
+
+.win--luna.is-inactive .win__titlebar {
+  background: linear-gradient(
+    180deg,
+    #a9c0e6 0%,
+    #8aa6d6 12%,
+    #7a97c8 52%,
+    #8ba7d4 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.win--luna.is-inactive .win__title {
+  color: #e6eefb;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.win--luna.is-inactive .win__btn {
+  filter: saturate(0.55) brightness(0.92);
+}
+
+.win--luna.is-inactive .win__frame {
+  border-color: #5b78b4;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    2px 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* ============================== 最大化 / 缩放热区 ============================== */
+
+.win.is-maximized .win__frame {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.win.is-maximized .win__titlebar {
+  border-radius: 0;
+}
+
+.win--luna.is-maximized .win__frame {
+  border-width: 2px;
+}
+
+.win__grip {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.win__grip--n {
+  top: -4px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: n-resize;
+}
+
+.win__grip--s {
+  bottom: -4px;
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: s-resize;
+}
+
+.win__grip--e {
+  top: 12px;
+  bottom: 12px;
+  right: -4px;
+  width: 8px;
+  cursor: e-resize;
+}
+
+.win__grip--w {
+  top: 12px;
+  bottom: 12px;
+  left: -4px;
+  width: 8px;
+  cursor: w-resize;
+}
+
+.win__grip--ne {
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  cursor: ne-resize;
+}
+
+.win__grip--nw {
+  top: -4px;
+  left: -4px;
+  width: 12px;
+  height: 12px;
+  cursor: nw-resize;
+}
+
+.win__grip--se {
+  bottom: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  cursor: se-resize;
+}
+
+.win__grip--sw {
+  bottom: -4px;
+  left: -4px;
+  width: 12px;
+  height: 12px;
+  cursor: sw-resize;
+}
+
+/* ============================== XP.css 窗口 ============================== */
+
+/* 直接采用 XP.css 的 .window / .title-bar 结构，供应用内弹窗复用 */
+.window {
+  padding: 0 0 3px 0;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  background: var(--xp-cream);
+  box-shadow:
+    inset -1px -1px #00138c,
+    inset 1px 1px #0831d9,
+    inset -2px -2px #001ea0,
+    inset 2px 2px #166aee,
+    inset -3px -3px #003bda,
+    inset 3px 3px #0855dd;
+}
+
+.title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 27px;
+  padding: 3px 5px 3px 3px;
+  border-top: 1px solid #0831d9;
+  border-right: 1px solid #001ea0;
+  border-left: 1px solid #0831d9;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 7px;
+  background: linear-gradient(
+    180deg,
+    #0997ff 0%,
+    #0053ee 8%,
+    #0050ee 40%,
+    #0066ff 88%,
+    #0066ff 93%,
+    #005bff 95%,
+    #003dd7 96%,
+    #003dd7 100%
+  );
+  color: #fff;
+  font-family: "Trebuchet MS", Tahoma, "SimSun", "宋体", sans-serif;
+  font-size: 13px;
+  text-shadow: 1px 1px #0f1089;
+}
+
+.title-bar-text {
+  min-width: 0;
+  margin-right: 24px;
+  padding-left: 3px;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-bar-controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.title-bar-controls button {
+  width: 21px;
+  height: 21px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 21px 21px;
+  color: transparent;
+  box-shadow: none;
+}
+
+.title-bar-controls button[aria-label="关闭"] {
+  background-image: url("../assets/xp-css/close.svg");
+}
+
+.title-bar-controls button[aria-label="关闭"]:hover {
+  background-image: url("../assets/xp-css/close-hover.svg");
+}
+
+.title-bar-controls button[aria-label="关闭"]:active {
+  background-image: url("../assets/xp-css/close-active.svg");
+}

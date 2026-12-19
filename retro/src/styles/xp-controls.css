@@ -1,0 +1,552 @@
+/* ============================== 通用 XP 控件 ============================== */
+
+.xp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 75px;
+  min-height: 23px;
+  padding: 0 12px;
+  border: 1px solid #003c74;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #ecebe5 86%, #d8d0c4 100%);
+  color: #000;
+  font-family: var(--font-xp);
+  font-size: 12px;
+  line-height: normal;
+  text-decoration: none;
+  cursor: default;
+  box-shadow: none;
+}
+
+.xp-btn:hover:not(:disabled) {
+  box-shadow:
+    inset -1px 1px #fff0cf,
+    inset 1px 2px #fdd889,
+    inset -2px 2px #fbc761,
+    inset 2px -2px #e5a01a;
+}
+
+.xp-btn:active:not(:disabled) {
+  background: linear-gradient(180deg, #cdcac3 0%, #e3e3db 8%, #e5e5de 94%, #f2f2f1 100%);
+  box-shadow: none;
+}
+
+.xp-btn:focus-visible {
+  outline: 1px dotted #000;
+  outline-offset: -4px;
+  box-shadow:
+    inset -1px 1px #cee7ff,
+    inset 1px 2px #98b8ea,
+    inset -2px 2px #bcd4f6,
+    inset 1px -1px #89ade4,
+    inset 2px -2px #89ade4;
+}
+
+.xp-btn:disabled {
+  color: #808080;
+  text-shadow: 1px 1px 0 #fff;
+}
+
+.xp-btn--primary {
+  font-weight: 700;
+  box-shadow:
+    inset -1px 1px #cee7ff,
+    inset 1px 2px #98b8ea,
+    inset -2px 2px #bcd4f6,
+    inset 1px -1px #89ade4,
+    inset 2px -2px #89ade4;
+}
+
+.xp-btn--primary:hover:not(:disabled) {
+  box-shadow:
+    inset -1px 1px #fff0cf,
+    inset 1px 2px #fdd889,
+    inset -2px 2px #fbc761,
+    inset 2px -2px #e5a01a;
+}
+
+.xp-btn--small {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.xp-link {
+  color: var(--xp-link);
+  text-decoration: underline;
+}
+
+.xp-link:hover {
+  color: #e8590c;
+}
+
+.xp-muted {
+  color: #666;
+}
+
+.xp-error {
+  color: #b00000;
+}
+
+.xp-input,
+.xp-select {
+  height: 22px;
+  padding: 1px 5px;
+  border: 1px solid #7f9db9;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  font-family: var(--font-xp);
+  font-size: 12px;
+  box-shadow: none;
+  outline: none;
+}
+
+.xp-input:focus {
+  border-color: #3c7fb1;
+}
+
+.xp-select {
+  height: 22px;
+  padding: 1px 32px 1px 4px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #fff;
+  background-image: url("../assets/xp-css/dropdown.svg");
+  background-position: top 2px right 2px;
+  background-repeat: no-repeat;
+  background-size: 15px;
+}
+
+.xp-select:hover {
+  background-image: url("../assets/xp-css/dropdown-hover.svg");
+}
+
+.xp-select:active {
+  background-image: url("../assets/xp-css/dropdown-active.svg");
+}
+
+.xp-select:focus {
+  color: #fff;
+  background-color: #2267cb;
+  box-shadow: inset 2px 2px #fff, inset -2px -2px #fff;
+}
+
+.xp-field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ============================== 应用骨架 ============================== */
+
+.app {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #000;
+  user-select: text;
+}
+
+.app-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.app-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #c9c4b4;
+  background: linear-gradient(180deg, #fbfbfb 0%, #f1f0ea 55%, #e3e0d5 100%);
+}
+
+.app-toolbar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.app-toolbar__spacer {
+  flex: 1;
+}
+
+.app-toolbar__count {
+  color: #5b6a7c;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ============================== XP 菜单栏 ============================== */
+
+.xp-menubar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 4px;
+  border-bottom: 1px solid #d4d0c8;
+  background: var(--xp-cream);
+  font-size: 12px;
+  user-select: none;
+}
+
+.xp-menubar__menu {
+  position: relative;
+}
+
+.xp-menubar__trigger {
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #000;
+  line-height: 16px;
+}
+
+.xp-menubar__trigger:hover,
+.xp-menubar__trigger.is-open {
+  background: #316ac5;
+  color: #fff;
+}
+
+.xp-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 60;
+  min-width: 184px;
+  padding: 2px;
+  border: 1px solid #aca899;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.xp-menu-dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 22px;
+  padding: 3px 18px 3px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #000;
+  font-size: 12px;
+  text-align: left;
+}
+
+.xp-menu-dropdown__item:hover:not(:disabled) {
+  background: #316ac5;
+  color: #fff;
+}
+
+.xp-menu-dropdown__item:disabled {
+  color: #9aa3ae;
+  text-shadow: 1px 1px 0 #fff;
+}
+
+.xp-menu-dropdown__check {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+
+.xp-menu-dropdown__label {
+  flex: 1;
+}
+
+.xp-menu-dropdown__shortcut {
+  margin-left: 24px;
+  color: #666;
+  font-size: 11px;
+}
+
+.xp-menu-dropdown__item:hover:not(:disabled) .xp-menu-dropdown__shortcut {
+  color: #fff;
+}
+
+.xp-menu-dropdown__sep {
+  height: 1px;
+  margin: 3px 4px;
+  background: #c9d0da;
+}
+
+.xp-sectionbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+  padding: 5px 2px;
+  border-bottom: 2px solid #b5cbe3;
+  color: #0a3d91;
+}
+
+.xp-sectionbar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.xp-linkbtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--xp-link);
+  text-decoration: underline;
+}
+
+.xp-linkbtn:hover {
+  color: #e8590c;
+}
+
+.xp-emptyline {
+  padding: 14px 8px;
+  border: 1px dashed #c8d2de;
+  background: #fafcff;
+  color: #666;
+  text-align: center;
+}
+
+.xp-card {
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid #c7d3e2;
+  border-radius: 0;
+  background: #fff;
+}
+
+.xp-card__title {
+  margin-bottom: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #dbe4ee;
+  color: #0a3d91;
+  font-weight: 700;
+}
+
+.xp-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid #7f9db9;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff, #ece9d8);
+  color: #0a3d91;
+  font-size: 11px;
+  line-height: 16px;
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.xp-chip--on {
+  border-color: #7fae6f;
+  background: linear-gradient(180deg, #f4fff1, #d9efd1);
+  color: #1f6b1a;
+}
+
+.xp-chip--off {
+  border-color: #c9a65e;
+  background: linear-gradient(180deg, #fffdf2, #f3e3b8);
+  color: #7a5200;
+}
+
+.xp-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.xp-badge--approved {
+  border-color: #86c77a;
+  background: #e4f4e0;
+  color: #1f6b1a;
+}
+
+.xp-badge--registered {
+  border-color: #ddb64a;
+  background: #fff5d6;
+  color: #7a5a00;
+}
+
+.xp-badge--not_registered,
+.xp-badge--none {
+  border-color: #c0c0c0;
+  background: #f0f0f0;
+  color: #555;
+}
+
+/* ============================== 加载 / 空 / 错误 ============================== */
+
+.xp-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 22px 14px;
+  color: #444;
+}
+
+.xp-state--error {
+  color: #8a1f1f;
+}
+
+.xp-state__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 460px;
+}
+
+.xp-state__msg {
+  color: #555;
+  word-break: break-word;
+}
+
+.xp-state--empty {
+  flex-direction: column;
+  color: #6c7a8a;
+  text-align: center;
+}
+
+.xp-login-pane {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: #33445a;
+  text-align: center;
+}
+
+.xp-login-pane strong {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.xp-login-pane .xp-btn {
+  margin-top: 4px;
+}
+
+.xp-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #b9c8dc;
+  border-top-color: #2f6fdc;
+  border-radius: 50%;
+  animation: xp-spin 0.7s linear infinite;
+}
+
+@keyframes xp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============================== 表格 / 选项卡 ============================== */
+
+.xp-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 12px;
+  user-select: text;
+}
+
+.xp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  border-right: 1px solid #d4d0c8;
+  border-bottom: 1px solid #b8b3a8;
+  background: linear-gradient(180deg, #fefefe 0%, #ecebe5 50%, #dedbd2 100%);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.xp-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #edf0f4;
+  vertical-align: middle;
+}
+
+.xp-table tbody tr:hover td {
+  background: #eaf3ff;
+}
+
+.xp-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-nowrap {
+  white-space: nowrap;
+}
+
+.xp-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid #aca899;
+  background: var(--xp-cream);
+}
+
+.xp-tab {
+  position: relative;
+  top: 1px;
+  padding: 3px 12px 4px;
+  border: 1px solid #aca899;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #fff, #fafaf9 26%, #f0f0ea 95%, #ecebe5);
+  font-size: 12px;
+}
+
+.xp-tab:hover {
+  border-top-color: #e68b2c;
+  box-shadow: inset 0 2px #ffc73c;
+  color: #0a3d91;
+}
+
+.xp-tab.is-active {
+  z-index: 1;
+  padding-bottom: 5px;
+  border-color: #7f9db9;
+  border-top-color: #e68b2c;
+  background: #fcfcfe;
+  box-shadow: inset 0 2px #ffc73c;
+  font-weight: 700;
+}
+
+.dialog-buttons {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
