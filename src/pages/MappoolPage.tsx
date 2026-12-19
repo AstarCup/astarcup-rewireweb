@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import {
   Clipboard,
   Download,
@@ -77,16 +77,112 @@ const categoryStorage = {
   removeItem: (key: string) => localStorage.removeItem(key),
 };
 
-function ModHeader({ group }: { group: ModGroup }) {
+/** 表格右上角的大号 Mod 全称装饰：用模组全称替代原来的小标签 */
+function ModWordmark({ mod }: { mod: string }) {
+  const color = MOD_COLORS[mod] ?? "#666";
+  const label = (MOD_DISPLAY[mod] ?? mod).toUpperCase();
+  const words = label.split(/\s+/).filter(Boolean);
   return (
-    <div className="mb-3 flex items-center gap-3">
-      <span
-        className="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-        style={modBadgeStyle(MOD_COLORS[group.mod])}
-      >
-        {MOD_DISPLAY[group.mod] ?? group.mod}
+    <div
+      aria-hidden
+      className="mappool-wordmark-row flex items-end justify-end gap-2 sm:gap-4"
+      style={
+        {
+          "--mappool-mod": color,
+          "--mappool-mod-ink": modTextOnPaper(color),
+          "--mappool-solid": mod === "TB" ? modTextOnPaper(color) : color,
+        } as CSSProperties
+      }
+    >
+      <span className="mappool-wordmark-ornament hidden min-w-0 flex-1 items-center gap-3 sm:flex">
+        <span className="mappool-wordmark-rule" aria-hidden />
+        <span className="mappool-wordmark-dot mappool-wordmark-dot--md" aria-hidden />
+        <span className="mappool-wordmark-rule" aria-hidden />
+        <span className="mappool-wordmark-dot mappool-wordmark-dot--sm" aria-hidden />
+        <span className="mappool-wordmark-rule" aria-hidden />
       </span>
-      <span className="text-xs text-(--pc-slate)">{group.items.length} 张图</span>
+      <span className="mappool-wordmark">
+        <span className="mappool-wordmark__ghost">{label}</span>
+        <span className="mappool-wordmark__text">
+          {words.map((word, index) => (
+            <Fragment key={word + index}>
+              {index > 0 && " "}
+              <span className={index === words.length - 1 ? "is-solid" : undefined}>
+                {word}
+              </span>
+            </Fragment>
+          ))}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** 每个 Mod 用稳定种子生成不规则四角底衬，避免刷新时跳变 */
+function hashSeed(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildBackdropClip(mod: string): string {
+  const rng = seededRandom(hashSeed(mod));
+  const rand = (min: number, max: number) => min + (max - min) * rng();
+
+  // 以内容区中线为轴统一左低右高地倾斜；保留最小倾斜，避免个别 Mod 看起来是平的
+  const tilt = Math.max(0.25, Math.abs(rand(-1, 1))).toFixed(2);
+
+  return `polygon(
+    calc(var(--mappool-group-bleed-x) * ${rand(0, 0.35).toFixed(2)}) calc(var(--mappool-band-top) + var(--mappool-band-shift) * ${tilt}),
+    calc(100% - var(--mappool-group-bleed-x) * ${rand(0, 0.35).toFixed(2)}) calc(var(--mappool-band-top) - var(--mappool-band-shift) * ${tilt}),
+    calc(100% - var(--mappool-group-bleed-x) * ${rand(0, 0.35).toFixed(2)}) calc(var(--mappool-band-bottom) - var(--mappool-band-shift) * ${tilt}),
+    calc(var(--mappool-group-bleed-x) * ${rand(0, 0.35).toFixed(2)}) calc(var(--mappool-band-bottom) + var(--mappool-band-shift) * ${tilt})
+  )`;
+}
+
+/** 表格/卡片内容区背后的不规则斜切长底衬 */
+function GroupBackdrop({ mod }: { mod: string }) {
+  const color = MOD_COLORS[mod] ?? "#666";
+  const slabClip = buildBackdropClip(mod);
+  return (
+    <div
+      aria-hidden
+      className="mappool-group-backdrop pointer-events-none absolute inset-0 z-0"
+      style={{ "--mappool-mod-ink": modTextOnPaper(color) } as CSSProperties}
+    >
+      <span
+        className="mappool-group-backdrop__slab"
+        style={{ clipPath: slabClip }}
+        aria-hidden
+      />
+    </div>
+  );
+}
+
+/** 把表格与大字重叠的部分镂空：用纸色大字形状裁掉表格 */
+function ModWordmarkKnockout({ mod }: { mod: string }) {
+  const label = (MOD_DISPLAY[mod] ?? mod).toUpperCase();
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-2xl"
+    >
+      <span className="mappool-wordmark mappool-wordmark-mask">
+        <span className="mappool-wordmark__text">{label}</span>
+      </span>
     </div>
   );
 }
@@ -673,15 +769,32 @@ export default function MappoolPage() {
           <div className="flex flex-col gap-10">
             {groups.map((g) => (
               <section key={g.mod}>
-                <ModHeader group={g} />
                 {view === "card" ? (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {g.items.map((m) => (
-                      <MapCard key={m.id} map={m} useUnicode={useUnicode} />
-                    ))}
-                  </div>
+                  <>
+                    <h2 className="sr-only">{MOD_DISPLAY[g.mod] ?? g.mod}</h2>
+                    <ModWordmark mod={g.mod} />
+                    <div className="relative z-10">
+                      <GroupBackdrop mod={g.mod} />
+                      <div className="relative z-10 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        {g.items.map((m) => (
+                          <MapCard key={m.id} map={m} useUnicode={useUnicode} />
+                        ))}
+                      </div>
+                      <ModWordmarkKnockout mod={g.mod} />
+                    </div>
+                  </>
                 ) : (
-                  <MapTable group={g} useUnicode={useUnicode} />
+                  <>
+                    <h2 className="sr-only">{MOD_DISPLAY[g.mod] ?? g.mod}</h2>
+                    <ModWordmark mod={g.mod} />
+                    <div className="relative z-10">
+                      <GroupBackdrop mod={g.mod} />
+                      <div className="relative z-10">
+                        <MapTable group={g} useUnicode={useUnicode} />
+                      </div>
+                      <ModWordmarkKnockout mod={g.mod} />
+                    </div>
+                  </>
                 )}
               </section>
             ))}
