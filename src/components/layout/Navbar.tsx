@@ -3,6 +3,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Monitor,
   ShieldCheck,
   User,
   type LucideIcon,
@@ -124,6 +125,25 @@ function MobileNav() {
                   wide={i === NAV_ITEMS.length - 1 && NAV_ITEMS.length % 2 === 1}
                 />
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>版本</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={false} className={CARD_CLASS}>
+                  <a
+                    href={site.urls.retro}
+                    onClick={close}
+                    title="切换到经典版（Windows XP 桌面）"
+                  >
+                    <Monitor className="h-5 w-5 shrink-0 text-pc-blue" />
+                    <span className="text-sm">经典版（XP 桌面）</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -280,6 +300,17 @@ export default function Navbar() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <a
+              href={site.urls.retro}
+              title="切换到经典版（Windows XP 桌面）"
+              className={cn(
+                "border-pc-border bg-(--pc-white) text-(--pc-ink) hidden h-10 items-center gap-1.5 rounded-xl border-2 px-3 text-sm font-bold",
+                "shadow-[2px_2px_0px_rgba(0,0,0,0.06)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 xl:inline-flex",
+              )}
+            >
+              <Monitor className="h-4 w-4 text-pc-blue" />
+              <span>经典版</span>
+            </a>
             <ThemeToggle />
             {user ? (
               <>

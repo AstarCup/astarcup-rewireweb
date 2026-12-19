@@ -2,6 +2,10 @@
  * 站点级配置：所有对外域名、外链、联系方式集中在这里（构建期常量，不走 env）。
  * 需要换站点 / 换群 / 换备案号时只改这一处。
  */
+const RETRO_URL =
+  import.meta.env.VITE_RETRO_URL?.trim() ||
+  (import.meta.env.DEV ? "http://localhost:5180/" : `${import.meta.env.BASE_URL}retro/`);
+
 export const site = {
   /** 站点名（`/api/settings` 的 tournament_name 缺失时兜底） */
   name: "Astracup",
@@ -9,6 +13,8 @@ export const site = {
 
   /** 外部站点与服务 */
   urls: {
+    /** 经典版（Windows XP 桌面）入口 */
+    retro: RETRO_URL,
     osu: "https://osu.ppy.sh",
     osuUser: (id: number | string) => `https://osu.ppy.sh/users/${id}`,
     osuBeatmap: (id: number | string) => `https://osu.ppy.sh/beatmaps/${id}`,

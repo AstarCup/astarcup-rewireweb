@@ -13,6 +13,8 @@ const EXTERNAL_LINKS = [
   { label: "Bilibili", href: site.contact.bilibili },
 ];
 
+const VERSION_LINKS = [{ label: "经典版（Windows XP 桌面）", href: site.urls.retro }];
+
 export default function Footer() {
   const { settings } = useApp();
   const name = settings?.tournament_name || site.name;
@@ -26,6 +28,13 @@ export default function Footer() {
         <div>
           <h4 className="text-xl font-bold text-(--pc-ink)">相关链接</h4>
           <ul className="mt-2 space-y-1.5 text-xs text-(--pc-slate)">
+            {VERSION_LINKS.map((l) => (
+              <li key={l.href}>
+                <a className="transition-colors hover:text-pc-primary" href={l.href}>
+                  {l.label}
+                </a>
+              </li>
+            ))}
             {INTERNAL_LINKS.map((l) => (
               <li key={l.to}>
                 <Link className="transition-colors hover:text-pc-primary" to={l.to}>

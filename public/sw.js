@@ -11,6 +11,8 @@ function shouldSkip(url) {
   return (
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/files/") ||
+    url.pathname === "/retro" ||
+    url.pathname.startsWith("/retro/") ||
     url.pathname.startsWith("/replayviewer/") ||
     url.pathname.startsWith("/vendor/")
   );

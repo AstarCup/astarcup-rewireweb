@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#221540"/>
+      <stop offset="0.3" stop-color="#582a6d"/>
+      <stop offset="0.55" stop-color="#b44968"/>
+      <stop offset="0.72" stop-color="#ee8555"/>
+      <stop offset="0.86" stop-color="#ffc266"/>
+      <stop offset="1" stop-color="#ffe0a0"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffbe0" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#ffd27a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff9e5a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset="0.7" stop-color="#ffe69a"/>
+      <stop offset="1" stop-color="#ffb85c"/>
+    </radialGradient>
+    <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a2b55"/>
+      <stop offset="1" stop-color="#2c1638"/>
+    </linearGradient>
+    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33193f"/>
+      <stop offset="1" stop-color="#150b20"/>
+    </linearGradient>
+    <filter id="cloudBlur" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+
+  <g fill="#ffffff" opacity="0.5">
+    <circle cx="180" cy="80" r="1.8"/>
+    <circle cx="420" cy="150" r="1.4"/>
+    <circle cx="700" cy="60" r="2"/>
+    <circle cx="980" cy="110" r="1.5"/>
+    <circle cx="1320" cy="70" r="2.2"/>
+    <circle cx="1490" cy="180" r="1.6"/>
+    <circle cx="560" cy="230" r="1.2"/>
+    <circle cx="1180" cy="220" r="1.4"/>
+  </g>
+
+  <circle cx="1090" cy="520" r="330" fill="url(#sunGlow)"/>
+  <circle cx="1090" cy="520" r="86" fill="url(#sun)"/>
+
+  <g filter="url(#cloudBlur)">
+    <ellipse cx="360" cy="300" rx="300" ry="26" fill="#3d1f4f" opacity="0.55"/>
+    <ellipse cx="840" cy="380" rx="260" ry="20" fill="#6d2e5f" opacity="0.45"/>
+    <ellipse cx="1330" cy="330" rx="280" ry="24" fill="#4a2152" opacity="0.5"/>
+    <ellipse cx="1080" cy="450" rx="360" ry="18" fill="#ffb066" opacity="0.55"/>
+    <ellipse cx="300" cy="500" rx="320" ry="18" fill="#ff9e6a" opacity="0.4"/>
+    <ellipse cx="760" cy="560" rx="300" ry="16" fill="#ffd08a" opacity="0.45"/>
+  </g>
+
+  <path d="M0 640 C260 588 480 584 720 626 C920 660 1120 668 1340 634 C1460 616 1540 604 1600 596 L1600 900 L0 900 Z" fill="url(#hillFar)"/>
+  <path d="M0 700 C220 660 460 660 700 706 C940 752 1160 780 1400 766 C1480 762 1550 752 1600 744 L1600 900 L0 900 Z" fill="url(#hillNear)"/>
+  <path d="M0 800 C260 764 560 780 860 820 C1100 852 1360 868 1600 856 L1600 900 L0 900 Z" fill="#0d0614" opacity="0.85"/>
+
+  <path d="M900 900 C940 830 1010 790 1090 790 C1160 790 1220 820 1250 900 Z" fill="#1b0e24" opacity="0.8"/>
+</svg>

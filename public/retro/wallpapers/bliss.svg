@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a55bf"/>
+      <stop offset="0.38" stop-color="#4a93e4"/>
+      <stop offset="0.72" stop-color="#8ec8f6"/>
+      <stop offset="1" stop-color="#cdeafc"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a3d86f"/>
+      <stop offset="1" stop-color="#5ea936"/>
+    </linearGradient>
+    <linearGradient id="hillFront" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#93d264"/>
+      <stop offset="0.32" stop-color="#69b83e"/>
+      <stop offset="0.68" stop-color="#40992a"/>
+      <stop offset="1" stop-color="#1f6614"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.78" cy="0.16" r="0.55">
+      <stop offset="0" stop-color="#fff8cf" stop-opacity="0.72"/>
+      <stop offset="0.5" stop-color="#fff2a8" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#fff2a8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="cloudBlur" x="-25%" y="-60%" width="150%" height="220%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <rect width="1600" height="900" fill="url(#sun)"/>
+
+  <g filter="url(#cloudBlur)" fill="#ffffff">
+    <g opacity="0.92">
+      <ellipse cx="250" cy="168" rx="160" ry="48"/>
+      <ellipse cx="360" cy="132" rx="112" ry="42"/>
+      <ellipse cx="156" cy="148" rx="92" ry="34"/>
+      <ellipse cx="292" cy="202" rx="172" ry="32" opacity="0.78"/>
+    </g>
+    <g opacity="0.8">
+      <ellipse cx="1275" cy="214" rx="196" ry="52"/>
+      <ellipse cx="1408" cy="180" rx="120" ry="40"/>
+      <ellipse cx="1166" cy="198" rx="112" ry="36"/>
+      <ellipse cx="1300" cy="246" rx="180" ry="28" opacity="0.7"/>
+    </g>
+    <g opacity="0.6">
+      <ellipse cx="820" cy="322" rx="230" ry="40"/>
+      <ellipse cx="990" cy="298" rx="132" ry="30"/>
+      <ellipse cx="700" cy="340" rx="120" ry="26" opacity="0.8"/>
+    </g>
+    <g opacity="0.45">
+      <ellipse cx="1480" cy="360" rx="180" ry="32"/>
+      <ellipse cx="120" cy="330" rx="150" ry="30"/>
+    </g>
+  </g>
+
+  <!-- 远处山丘 -->
+  <path d="M0 588 C210 540 420 560 620 608 C820 656 1010 688 1230 688 C1380 688 1500 668 1600 640 L1600 900 L0 900 Z" fill="url(#hillBack)"/>
+  <path d="M0 588 C210 540 420 560 620 608 C520 588 380 570 240 574 C150 576 70 584 0 598 Z" fill="#c3eb95" opacity="0.4"/>
+
+  <!-- 主山丘 -->
+  <path d="M0 652 C180 600 360 576 560 592 C780 610 980 664 1180 734 C1340 790 1470 832 1600 852 L1600 900 L0 900 Z" fill="url(#hillFront)"/>
+  <path d="M0 652 C180 600 360 576 560 592 C700 604 840 634 980 678 C824 644 648 624 474 634 C300 644 140 676 0 716 Z" fill="#c4ef98" opacity="0.38"/>
+  <path d="M0 820 C320 790 640 820 980 862 C1180 886 1400 892 1600 882 L1600 900 L0 900 Z" fill="#123a0e" opacity="0.4"/>
+
+  <!-- 草地近景纹理 -->
+  <g filter="url(#soft)" opacity="0.35">
+    <ellipse cx="1240" cy="806" rx="340" ry="36" fill="#d8f7b0"/>
+    <ellipse cx="300" cy="860" rx="380" ry="40" fill="#0d310a"/>
+  </g>
+</svg>

@@ -71,6 +71,31 @@ function vditorVendor(): Plugin {
   };
 }
 
+/** 本地 dev / preview 下把 /retro 目录请求指向 Retro 的 index.html，模拟静态目录首页。 */
+function retroIndex(): Plugin {
+  const rewrite = (req: { url?: string }) => {
+    const [pathname, query] = (req.url || "").split("?");
+    if (pathname === "/retro" || pathname === "/retro/") {
+      req.url = `/retro/index.html${query ? `?${query}` : ""}`;
+    }
+  };
+  return {
+    name: "retro-index",
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        rewrite(req);
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        rewrite(req);
+        next();
+      });
+    },
+  };
+}
+
 // 从 .env 读取后端地址（loadEnv 才能读到 .env 文件，process.env 读不到）
 // Frontend dev server proxies /api + /files to the Rust backend.
 // Same-origin requests => auth cookie works naturally, no CORS involved.
@@ -79,7 +104,7 @@ export default defineConfig(({ mode }) => {
   const BACKEND = env.VITE_BACKEND || "http://localhost:4000";
 
   return {
-    plugins: [react(), tailwindcss(), vditorVendor()],
+    plugins: [react(), tailwindcss(), vditorVendor(), retroIndex()],
     resolve: {
       alias: {
         "@": path.resolve(rootDir, "./src"),
