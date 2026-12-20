@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 import { formatDateTime } from "@/lib/utils";
 import type { Message } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
@@ -20,13 +21,19 @@ const STATUS_LABEL: Record<string, string> = {
 export default function MessageCenter() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const unread = messages.filter((m) => m.status === "unread").length;
 
   // 仅在页面加载（组件挂载）时获取一次，不做轮询
   const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     const res = await api.get<Message[]>("/api/messages");
     if (res.ok) setMessages(res.data);
+    else setError(res.error.message);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -38,6 +45,7 @@ export default function MessageCenter() {
     const res = await api.post("/api/messages", { messageId: m.id, action });
     setBusy(null);
     if (res.ok) void load();
+    else toast({ variant: "destructive", title: "操作失败", description: res.error.message });
   };
 
   return (
@@ -61,10 +69,47 @@ export default function MessageCenter() {
       >
         <div className="flex items-center justify-between border-b-2 border-(--pc-border) px-4 py-3">
           <p className="font-bold text-(--pc-ink)">消息通知</p>
-          <Badge variant={unread > 0 ? "primary" : "outline"}>{unread} 未读</Badge>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              aria-label="刷新消息"
+              title="刷新消息"
+              className="grid h-7 w-7 place-items-center rounded-full text-(--pc-faint) transition-colors hover:bg-(--pc-paper) hover:text-pc-primary disabled:opacity-50"
+            >
+              <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+            </button>
+            <Badge variant={unread > 0 ? "primary" : "outline"}>{unread} 未读</Badge>
+          </div>
         </div>
         <div className="max-h-96 overflow-y-auto">
-          {messages.length === 0 ? (
+          {error && messages.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-b border-(--pc-border)/60 bg-pc-primary/10 px-4 py-2 text-xs text-pc-primary">
+              <span className="min-w-0 truncate">刷新失败：{error}</span>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="shrink-0 font-bold underline underline-offset-2"
+              >
+                重试
+              </button>
+            </div>
+          )}
+          {loading && messages.length === 0 ? (
+            <p className="py-10 text-center text-sm text-(--pc-faint)">加载消息中…</p>
+          ) : error && messages.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-(--pc-slate)">
+              <p>加载失败：{error}</p>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="mt-2 text-sm font-bold text-pc-primary underline underline-offset-2"
+              >
+                重新加载
+              </button>
+            </div>
+          ) : messages.length === 0 ? (
             <p className="py-10 text-center text-sm text-(--pc-faint)">暂无消息</p>
           ) : (
             messages.map((m) => (

@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 
 export interface FilterOption {
   value: string;
@@ -25,15 +24,15 @@ export function FilterTabs({
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Button
+          <button
             key={o.value}
             type="button"
-            size="sm"
-            variant={active ? "primary" : "outline"}
+            aria-pressed={active}
+            className="paper-tab"
             onClick={() => onChange(o.value)}
           >
             {formatLabel ? formatLabel(o.label) : o.label}
-          </Button>
+          </button>
         );
       })}
     </div>

@@ -14,7 +14,7 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import Logo from "@/components/layout/Logo";
+import AuthShell from "@/components/paper/auth-shell";
 
 const errorMessages: Record<string, string> = {
   auth_failed: "osu! 授权失败，请重试。",
@@ -52,10 +52,10 @@ export default function RegisterPage() {
   // Logged in state
   if (user) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
-        <Logo full />
-        <Card className="mt-8">
+      <AuthShell>
+        <Card className="w-full max-w-xl">
           <CardHeader>
+            <span className="paper-kicker mb-2">SIGNED IN</span>
             <CardTitle>已经登录</CardTitle>
             <CardDescription>你已使用 {user.username} 的 osu! 账号登录。</CardDescription>
           </CardHeader>
@@ -78,18 +78,15 @@ export default function RegisterPage() {
             </Button>
           </CardFooter>
         </Card>
-      </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-8 md:px-8 md:py-16">
-      <div className="flex justify-center">
-        <Logo full />
-      </div>
-
-      <Card className="mt-8 rotate-[0.2deg]">
+    <AuthShell>
+      <Card className="w-full max-w-xl rotate-[0.2deg]">
         <CardHeader>
+          <span className="paper-kicker mb-2">OSU! LOGIN</span>
           <CardTitle className="flex items-center gap-2">
             <Lock className="h-5 w-5 text-pc-primary" />
             登录 / 报名
@@ -110,7 +107,7 @@ export default function RegisterPage() {
             {busy ? "正在获取授权链接…" : "使用 osu! 账号登录"}
           </Button>
 
-          <div className="rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4 text-xs leading-relaxed text-(--pc-slate)">
+          <div className="paper-panel p-4 text-xs leading-relaxed text-(--pc-slate)">
             <p className="mb-1 font-bold text-(--pc-ink)">隐私说明</p>
             <p>
               登录仅获取你的昵称、头像及 basic profile（osuId、pp、排名等）用于赛事报名与 对阵展示。
@@ -128,10 +125,10 @@ export default function RegisterPage() {
       </Card>
 
       {success && (
-        <div className="mt-6 rounded-2xl bg-pc-teal/15 border-2 border-pc-teal/40 p-4 text-center text-sm font-bold text-(--pc-ink)">
+        <div className="mt-6 w-full max-w-xl rounded-[6px_6px_14px_6px] border-2 border-pc-teal/40 bg-pc-teal/15 p-4 text-center text-sm font-bold text-(--pc-ink)">
           登录成功！正在跳转首页…
         </div>
       )}
-    </div>
+    </AuthShell>
   );
 }

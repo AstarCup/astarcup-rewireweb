@@ -21,10 +21,11 @@ export function LoadingBlock({
   }
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16" role="status">
-      <span
-        aria-hidden
-        className="h-10 w-10 animate-spin rounded-2xl border-4 border-(--pc-border) border-t-pc-primary"
-      />
+      <span aria-hidden className="paper-loader">
+        <span />
+        <span />
+        <span />
+      </span>
       <span className="font-sans text-xs text-(--pc-faint)">{label}</span>
     </div>
   );
@@ -32,7 +33,7 @@ export function LoadingBlock({
 
 export function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="mx-auto max-w-md rounded-2xl bg-(--pc-white) p-6 text-center shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
+    <div className="mx-auto max-w-md rounded-[9px_9px_24px_9px] border-2 border-(--pc-border) bg-(--pc-white) p-6 text-center shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
       <p className="font-bold text-pc-primary">出错了</p>
       <p className="mt-2 text-sm text-(--pc-slate)">{message}</p>
       {onRetry && (

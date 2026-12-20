@@ -1,16 +1,11 @@
-import {
-  startTransition,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BarChart3,
   CheckSquare,
   LayoutGrid,
   LayoutList,
+  Map as MapIcon,
   Plus,
   Search,
   SkipForward,
@@ -20,7 +15,8 @@ import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
 import { useStoredState } from "@/hooks/useStoredState";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
-import { api, qs } from "@/lib/api";
+import { api, qs, type ApiResult } from "@/lib/api";
+import { safeLocalStorage } from "@/lib/storage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,7 +30,6 @@ import {
 } from "@/components/ui/select";
 import {
   Dialog,
-  DialogTrigger,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -51,9 +46,11 @@ import { groupMaps, modFilterOptions as buildModFilterOptions } from "@/lib/mapp
 import {
   CATEGORY_OPTIONS,
   CATEGORY_LABEL,
+  STAGE_TO_CATEGORY,
   seasonLabel,
   seasonOptions as buildSeasonOptions,
 } from "@/lib/types";
+import { InlineAlert } from "@/components/paper/paper";
 import type {
   MapSelection,
   BeatmapInfo,
@@ -74,6 +71,66 @@ import { EmptyHint } from "@/components/staff/EmptyHint";
 
 /** 列表视图排序用的 MOD 顺序（未列出的 mod 排在最后） */
 const MOD_LIST_ORDER: readonly string[] = ["NM", "HD", "HR", "DT", "LZ", "TB"];
+
+type MappoolStatAverageKey = Exclude<keyof SeasonMappoolStat, "category" | "label">;
+type MappoolStatWeightKey = "count" | "testingCount" | "pendingCount";
+
+/** 统计接口按赛季拆行；赛季筛选为“全部”时按阶段合并，平均值按对应数量加权。 */
+function mergeSeasonMappoolStats(rows: SeasonMappoolStat[]): SeasonMappoolStat[] {
+  const byCategory = new Map<string, SeasonMappoolStat[]>();
+  for (const row of rows) {
+    const group = byCategory.get(row.category);
+    if (group) group.push(row);
+    else byCategory.set(row.category, [row]);
+  }
+
+  const total = (group: SeasonMappoolStat[], key: MappoolStatWeightKey) =>
+    group.reduce((sum, row) => sum + row[key], 0);
+  const average = (
+    group: SeasonMappoolStat[],
+    key: MappoolStatAverageKey,
+    weightKey: MappoolStatWeightKey,
+  ) => {
+    const weight = total(group, weightKey);
+    if (weight === 0) return 0;
+    return group.reduce((sum, row) => sum + Number(row[key]) * row[weightKey], 0) / weight;
+  };
+
+  return Array.from(byCategory, ([category, group]) => {
+    const base = group[0];
+    return {
+      category,
+      label: base ? base.label : category,
+      count: total(group, "count"),
+      testingCount: total(group, "testingCount"),
+      pendingCount: total(group, "pendingCount"),
+      avgStarRating: average(group, "avgStarRating", "count"),
+      avgStarRatingTesting: average(group, "avgStarRatingTesting", "testingCount"),
+      avgStarRatingPending: average(group, "avgStarRatingPending", "pendingCount"),
+      avgLength: Math.round(average(group, "avgLength", "count")),
+      avgLengthTesting: Math.round(average(group, "avgLengthTesting", "testingCount")),
+      avgLengthPending: Math.round(average(group, "avgLengthPending", "pendingCount")),
+      avgAr: average(group, "avgAr", "count"),
+      avgArTesting: average(group, "avgArTesting", "testingCount"),
+      avgArPending: average(group, "avgArPending", "pendingCount"),
+      avgCs: average(group, "avgCs", "count"),
+      avgCsTesting: average(group, "avgCsTesting", "testingCount"),
+      avgCsPending: average(group, "avgCsPending", "pendingCount"),
+      avgOd: average(group, "avgOd", "count"),
+      avgOdTesting: average(group, "avgOdTesting", "testingCount"),
+      avgOdPending: average(group, "avgOdPending", "pendingCount"),
+      avgHp: average(group, "avgHp", "count"),
+      avgHpTesting: average(group, "avgHpTesting", "testingCount"),
+      avgHpPending: average(group, "avgHpPending", "pendingCount"),
+      avgBpm: average(group, "avgBpm", "count"),
+      avgBpmTesting: average(group, "avgBpmTesting", "testingCount"),
+      avgBpmPending: average(group, "avgBpmPending", "pendingCount"),
+      avgMaxCombo: Math.round(average(group, "avgMaxCombo", "count")),
+      avgMaxComboTesting: Math.round(average(group, "avgMaxComboTesting", "testingCount")),
+      avgMaxComboPending: Math.round(average(group, "avgMaxComboPending", "pendingCount")),
+    };
+  });
+}
 
 /** 阶段统计列表：悬浮卡与统计弹窗共用（只差容器/空态间距） */
 function StageStatsList({
@@ -97,19 +154,19 @@ function StageStatsList({
 }
 
 export default function MapSelectionManagement() {
-  const { user, settings } = useApp();
-  // 与图池页共用 mappool_init：首次载入自动同步到当前赛季，之后保持用户选择
-  const [init] = useState(() => {
-    const done = localStorage.getItem("mappool_init") === "true";
-    try {
-      localStorage.setItem("mappool_init", "true");
-    } catch {
-      /* ignore */
-    }
-    return done;
+  const { user, settings, settingsLoaded } = useApp();
+  // 管理后台自己的一套筛选偏好；不与公开图池共享，避免「全部赛季/全部阶段」污染前台。
+  const [init, setInit] = useStoredState<boolean>("staff_mappool_init", false, {
+    storage: safeLocalStorage,
   });
-  const [season, setSeason] = useStoredState<string>("mappool_season", "");
-  const [category, setCategory] = useStoredState<string>("mappool_category", "qualification");
+  const [season, setSeason] = useStoredState<string>("staff_mappool_season", "", {
+    storage: safeLocalStorage,
+  });
+  const [category, setCategory] = useStoredState<string>(
+    "staff_mappool_category",
+    "qualification",
+    { storage: safeLocalStorage },
+  );
   const [modFilter, setModFilter] = useState("全部");
   const [paddingFilter, setPaddingFilter] = useState("全部");
   const [search, setSearch] = useState("");
@@ -123,7 +180,10 @@ export default function MapSelectionManagement() {
   // 表格每行 ~13 列，比卡片重，默认少显示一页
   const pageSize = view === "table" ? 30 : 60;
   const [visible, setVisible] = useState(() => (view === "table" ? 30 : 60));
-  useEffect(() => setVisible(view === "table" ? 30 : 60), [view]);
+  // 只有筛选条件变化才折叠列表；数据刷新（审核/测图/删除）不应把「加载更多」重置。
+  useEffect(() => {
+    setVisible(view === "table" ? 30 : 60);
+  }, [season, category, modFilter, paddingFilter, deferredSearch, view]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState("");
   const [batchOpen, setBatchOpen] = useState(false);
@@ -132,64 +192,110 @@ export default function MapSelectionManagement() {
   const [statsOpen, setStatsOpen] = useState(false);
   /** 添加成功后需要定位到的新图 id */
   const focusMapIdRef = useRef<number | null>(null);
+  /** 打开「添加选图」的按钮：关闭时把焦点还回去，但不要触发页面滚动 */
+  const addOpenerRef = useRef<HTMLButtonElement | null>(null);
 
-  const seasonOptions = buildSeasonOptions(settings);
+  const seasonOptions = useMemo(() => buildSeasonOptions(settings), [settings]);
 
   // 拉取后台统计（用于阶段统计卡片 / HoverCard）
-  const { data: staffStats, run: loadStats } = useAsync<StaffStats>();
+  const {
+    data: staffStats,
+    loading: statsLoading,
+    error: statsError,
+    run: loadStats,
+  } = useAsync<StaffStats>();
+  const reloadStats = useCallback(
+    () => loadStats(() => api.get<StaffStats>("/api/staff/stats")),
+    [loadStats],
+  );
   useEffect(() => {
-    void loadStats(() => api.get<StaffStats>("/api/staff/stats"));
-  }, [loadStats]);
+    void reloadStats();
+  }, [reloadStats]);
 
   // 当前选中赛季 + 阶段对应的统计数据（类别为“全部”时展示该赛季全部阶段）
-  const seasonStatRows = useMemo(
-    () => staffStats?.seasonMappoolStats?.[season] ?? [],
-    [staffStats, season],
-  );
+  const seasonStatRows = useMemo(() => {
+    if (!staffStats) return [];
+    if (season) return staffStats.seasonMappoolStats?.[season] ?? [];
+    return mergeSeasonMappoolStats(Object.values(staffStats.seasonMappoolStats ?? {}).flat());
+  }, [staffStats, season]);
   const statRows = useMemo(() => {
     if (seasonStatRows.length === 0) return [];
     if (category === "全部") return seasonStatRows;
     return seasonStatRows.filter((r) => r.category === category);
   }, [seasonStatRows, category]);
 
-  // 仅在第一次载入时同步赛季到当前赛季（未设置时取最新），并持久化；之后保持用户选择
+  // 首次载入：等 settings 返回后同步当前赛季与当前阶段，之后保持管理员的本地选择。
   useEffect(() => {
-    if (init) return;
-    const cur = settings?.current_season;
-    if (cur && seasonOptions.some((o) => o.value === cur)) {
-      setSeason(cur);
+    if (init || !settingsLoaded) return;
+    const cur = (settings?.current_season ?? "").trim().toLowerCase();
+    if (cur && seasonOptions.some((o) => o.value.toLowerCase() === cur)) {
+      setSeason(seasonOptions.find((o) => o.value.toLowerCase() === cur)!.value);
     } else if (seasonOptions.length > 0) {
       setSeason(seasonOptions[seasonOptions.length - 1].value);
     }
-  }, [settings, seasonOptions, init, setSeason]);
+    const stage = (settings?.current_season_stage ?? "").trim().toLowerCase();
+    const mapped = stage ? STAGE_TO_CATEGORY[stage] : undefined;
+    if (mapped) setCategory(mapped);
+    setInit(true);
+  }, [init, settingsLoaded, settings, seasonOptions, setSeason, setCategory, setInit]);
 
-  const seasonReady = init || !!settings?.seasons || !!settings?.current_season;
+  const seasonReady = init;
 
   const { data, loading, error, run } = useAsync<MapSelection[]>();
+  /** 只允许最后一次列表请求写 dataKey，避免过期请求让当前筛选被误判为“没有新数据” */
+  const loadSeqRef = useRef(0);
+  const dataKeyRef = useRef<string | null>(null);
+  const queryKey = `${season}\u0000${category}\u0000${
+    season ? "" : seasonOptions.map((o) => o.value).join(",")
+  }`;
   const load = useCallback(
     () =>
-      run(() =>
-        api.get<MapSelection[]>(
-          "/api/map-selections" +
-            qs({
-              season: season || undefined,
-              category: category === "全部" ? undefined : category,
-            }),
-        ),
-      ),
-    [run, season, category],
+      run(async (): Promise<ApiResult<MapSelection[]>> => {
+        const seq = ++loadSeqRef.current;
+        const key = queryKey;
+        const categoryQuery = category === "全部" ? undefined : category;
+        const targets = season ? [season] : seasonOptions.map((o) => o.value);
+        const seasonTargets = targets.length > 0 ? targets : [""];
+        // 选“全部赛季”时接口不带 season 会默认回旧赛季，这里按赛季并发拉取后再合并。
+        const results = await Promise.all(
+          seasonTargets.map((s) =>
+            api.get<MapSelection[]>(
+              "/api/map-selections" +
+                qs({
+                  season: s || undefined,
+                  category: categoryQuery,
+                }),
+            ),
+          ),
+        );
+        for (const result of results) {
+          if (!result.ok) return result;
+        }
+        const merged = results.flatMap((result) => (result.ok ? result.data : []));
+        if (seq === loadSeqRef.current) dataKeyRef.current = key;
+        return { ok: true, data: merged };
+      }),
+    [run, season, category, seasonOptions, queryKey],
   );
+
+  const refreshAll = useCallback(() => {
+    void load();
+    void reloadStats();
+  }, [load, reloadStats]);
 
   useEffect(() => {
     if (!seasonReady) return;
+    // 返回用户若停在「全部赛季」，等 settings 返回后再并发拉取，避免先闪一次 S1；
+    // settings 请求失败时 settingsLoaded 也会置 true，仍可回退到无赛季参数请求。
+    if (!season && !settingsLoaded) return;
     void load();
-  }, [seasonReady, load]);
+  }, [seasonReady, season, settingsLoaded, load]);
 
-  // 数据刷新后清理已不存在的选择，避免批量操作带上过期 id
+  // 数据刷新后清理已不存在/已过审的选择，避免批量操作带上过期 id
   useEffect(() => {
     if (!data) return;
     setSelectedIds((prev) => {
-      const valid = new Set(data.map((m) => m.id));
+      const valid = new Set(data.filter((m) => !m.approved).map((m) => m.id));
       let needsPrune = false;
       for (const id of prev) {
         if (!valid.has(id)) {
@@ -323,11 +429,6 @@ export default function MapSelectionManagement() {
     });
   }, [data, modFilter, paddingFilter, deferredSearch]);
 
-  // 懒加载：筛选条件变化时重置为初始条数
-  useEffect(() => {
-    setVisible(view === "table" ? 30 : 60);
-  }, [filtered, view]);
-
   // 排序：先按 MOD 顺序（NM/HD/HR/DT/LZ/TB），再按 MOD 位，最后按添加时间
   const sorted = useMemo(() => {
     const maps = filtered.slice();
@@ -400,6 +501,11 @@ export default function MapSelectionManagement() {
       });
   }, [lazyList]);
 
+  const handleCommentsChange = useCallback((mapId: number, list: MapComment[]) => {
+    commentsFetchedRef.current.add(mapId);
+    setCommentsByMap((prev) => ({ ...prev, [String(mapId)]: list }));
+  }, []);
+
   // MOD 筛选：后台文案风格「HD 3 张」
   const modOptions = useMemo(() => buildModFilterOptions(data ?? [], "count"), [data]);
 
@@ -416,6 +522,7 @@ export default function MapSelectionManagement() {
   };
 
   const paddingCount = data?.filter((m) => m.padding).length ?? 0;
+  const approvedCount = data?.filter((m) => m.approved).length ?? 0;
 
   const unapprovedFiltered = filtered.filter((m) => !m.approved);
   const allSelected =
@@ -444,31 +551,55 @@ export default function MapSelectionManagement() {
 
   // Add selection dialog state
   const [addOpen, setAddOpen] = useState(false);
+  // 弹窗关闭后把焦点还给打开它的按钮；preventScroll 避免页面被拉回顶部。
+  useEffect(() => {
+    if (addOpen) return;
+    const opener = addOpenerRef.current;
+    if (!opener || !opener.isConnected) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [addOpen]);
   const [bmUrl, setBmUrl] = useState("");
   const [parseResult, setParseResult] = useState<BeatmapInfo[]>([]);
   const [parseBusy, setParseBusy] = useState(false);
+  const parseSeqRef = useRef(0);
   const [picked, setPicked] = useState("");
   const [comment, setComment] = useState("");
-  const [approved, setApproved] = useState(false);
   const [addSeason, setAddSeason] = useState("");
   const [addCategory, setAddCategory] = useState("");
   const [mapType, setMapType] = useState<"normal" | "original" | "custom">("normal");
 
   const parseUrl = async () => {
-    if (!bmUrl.trim()) return;
+    const url = bmUrl.trim();
+    if (!url || parseBusy) return;
+    const seq = ++parseSeqRef.current;
     setParseBusy(true);
+    setParseResult([]);
+    setPicked("");
     const res = await api.post<BeatmapInfo[]>("/api/beatmaps/parse-url", {
-      url: bmUrl.trim(),
+      url,
       osu_id: user?.osuId ?? "",
     });
+    if (seq !== parseSeqRef.current) return;
     setParseBusy(false);
     if (res.ok) {
       setParseResult(res.data);
       setPicked(res.data[0] ? String(res.data[0].id) : "");
     } else {
       setParseResult([]);
-      toast({ variant: "destructive", title: "解析失败" });
+      toast({ variant: "destructive", title: "解析失败", description: res.error.message });
     }
+  };
+
+  /** 链接改变后旧解析结果立即作废，避免把上一张图当成当前链接提交 */
+  const handleBmUrlChange = (value: string) => {
+    setBmUrl(value);
+    parseSeqRef.current += 1;
+    setParseBusy(false);
+    setParseResult([]);
+    setPicked("");
   };
 
   const pickedInfo = parseResult.find((p) => String(p.id) === picked);
@@ -488,6 +619,39 @@ export default function MapSelectionManagement() {
     applyModGroup,
     applyModsRaw,
   } = useMapStatsForm(getAddBeatmap);
+
+  const resetAddDialog = () => {
+    parseSeqRef.current += 1;
+    setParseBusy(false);
+    resetStats();
+    setBmUrl("");
+    setParseResult([]);
+    setPicked("");
+    setComment("");
+    setAddSeason("");
+    setAddCategory("");
+    setMapType("normal");
+  };
+
+  const openAddDialog = (opener: HTMLButtonElement | null) => {
+    resetAddDialog();
+    const currentSetting = (settings?.current_season ?? "").trim().toLowerCase();
+    const preferredSeason =
+      season ||
+      seasonOptions.find((o) => o.value.toLowerCase() === currentSetting)?.value ||
+      seasonOptions[seasonOptions.length - 1]?.value ||
+      "";
+    setAddSeason(preferredSeason);
+    if (category !== "全部") setAddCategory(category);
+    addOpenerRef.current = opener;
+    setAddOpen(true);
+  };
+
+  const closeAddDialog = () => {
+    setAddOpen(false);
+    resetAddDialog();
+  };
+
   /** 谱面信息必须有效（有 id / 标题 / 版本），且属性不能全空 */
   const beatmapReady =
     !!pickedInfo &&
@@ -554,7 +718,6 @@ export default function MapSelectionManagement() {
       modRawJson: modRaw,
       modPosition: modPosition ? Number(modPosition) : null,
       comment: comment || null,
-      approved,
       moddedStats: statFormValues(formStats, undefined),
       beatmapId: pickedInfo.id,
       beatmapsetId: pickedInfo.beatmapsetId,
@@ -567,44 +730,34 @@ export default function MapSelectionManagement() {
     if (res.ok) {
       toast({ title: "选图已添加" });
       if (res.data?.id != null) focusMapIdRef.current = Number(res.data.id);
-      // 切到刚添加的赛季/阶段，并清掉可能把新图筛掉的 mod / 搜索条件
+      // 切到刚添加的赛季/阶段，并清掉可能把新图筛掉的 mod / 审图状态 / 搜索条件
       setSeason(addSeason);
       setCategory(addCategory);
       setModFilter("全部");
+      setPaddingFilter("全部");
       setSearch("");
-      setAddOpen(false);
-      setBmUrl("");
-      setParseResult([]);
-      setPicked("");
-      setComment("");
-      setModPosition("");
-      setApproved(false);
-      void load();
+      setDeferredSearch("");
+      closeAddDialog();
+      refreshAll();
     } else {
-      toast({ variant: "destructive", title: "添加失败" });
+      toast({ variant: "destructive", title: "添加失败", description: res.error.message });
     }
   };
-
-  const toggleApproved = useCallback(
-    async (m: MapSelection) => {
-      setBusy(`approved-${m.id}`);
-      const res = await api.patch(`/api/map-selections/${m.id}`, { approved: !m.approved });
-      setBusy("");
-      if (res.ok) void load();
-      else toast({ variant: "destructive", title: "更新失败" });
-    },
-    [load, toast],
-  );
 
   const togglePadding = useCallback(
     async (m: MapSelection) => {
       setBusy(`padding-${m.id}`);
       const res = await api.patch(`/api/map-selections/${m.id}`, { padding: !m.padding });
       setBusy("");
-      if (res.ok) void load();
-      else toast({ variant: "destructive", title: "更新失败" });
+      if (res.ok) refreshAll();
+      else
+        toast({
+          variant: "destructive",
+          title: "更新审图状态失败",
+          description: res.error.message,
+        });
     },
-    [load, toast],
+    [refreshAll],
   );
 
   const { busy: deleteBusy, remove: removeMap } = useCrudDelete({
@@ -612,26 +765,48 @@ export default function MapSelectionManagement() {
     okTitle: "选图已删除",
     failTitle: "删除失败",
     onDeleted: () => {
-      void load();
+      refreshAll();
     },
   });
 
   const confirmBulkApprove = async () => {
-    if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
     setBusy("bulk");
-    const res = await api.post<{ total: number; success: number; failed: number }>(
-      "/api/map-selections/bulk-approve",
-      { selectionIds: Array.from(selectedIds), approved: true },
-    );
-    setBusy("");
-    if (res.ok) {
-      toast({ title: `批量完成：成功 ${res.data.success} / 总 ${res.data.total}` });
-      setSelectedIds(new Set());
-      setBatchOpen(false);
-      void load();
-    } else {
-      toast({ variant: "destructive", title: "批量操作失败" });
+    let total = 0;
+    let success = 0;
+    let failed = 0;
+    let requestFailed = false;
+    // 后端单次最多 100 张；超限时分批提交，失败的条目留在已选集合里供重试。
+    for (let index = 0; index < ids.length; index += 100) {
+      const chunk = ids.slice(index, index + 100);
+      const res = await api.post<{ total: number; success: number; failed: number }>(
+        "/api/map-selections/bulk-approve",
+        { selectionIds: chunk, approved: true },
+      );
+      if (!res.ok) {
+        requestFailed = true;
+        total += chunk.length;
+        failed += chunk.length;
+        break;
+      }
+      total += res.data.total;
+      success += res.data.success;
+      failed += res.data.failed;
     }
+    setBusy("");
+    setBatchOpen(false);
+    if (requestFailed || failed > 0) {
+      toast({
+        variant: "destructive",
+        title: "批量过审未全部完成",
+        description: `成功 ${success} / 共 ${total}${failed > 0 ? `，失败 ${failed}` : ""}`,
+      });
+    } else {
+      toast({ title: `批量过审完成：成功 ${success} / 共 ${total}` });
+    }
+    // 成功后由数据刷新清理已过审的选择；失败或未提交的条目会继续留在集合里
+    refreshAll();
   };
 
   const toggleSelect = useCallback((id: number) => {
@@ -643,67 +818,103 @@ export default function MapSelectionManagement() {
     });
   }, []);
 
-  const copyBid = useCallback(
-    (m: MapSelection) => {
-      void navigator.clipboard
-        .writeText(String(m.beatmapId))
-        .then(() => toast({ title: "已复制 BID", description: String(m.beatmapId) }))
-        .catch(() => toast({ variant: "destructive", title: "复制失败" }));
-    },
-    [toast],
-  );
+  const clearSelected = useCallback(() => setSelectedIds(new Set()), []);
+
+  const copyBid = useCallback((m: MapSelection) => {
+    void navigator.clipboard
+      .writeText(String(m.beatmapId))
+      .then(() => toast({ title: "已复制 BID", description: String(m.beatmapId) }))
+      .catch(() => toast({ variant: "destructive", title: "复制失败" }));
+  }, []);
 
   const [commentTarget, setCommentTarget] = useState<MapSelection | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<MapSelection | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MapSelection | null>(null);
-  const { openPreview, previewDialog } = useAutoReplayPreview({ commentsByMap });
+  const { openPreview, previewDialog } = useAutoReplayPreview({
+    commentsByMap,
+    onCommentsChange: handleCommentsChange,
+  });
 
   // 稳定的 actions 引用：避免弹窗/输入状态变化时整张列表跟着重渲染
   const viewActions = useMemo<MapViewActions>(
     () => ({
       onComment: setCommentTarget,
-      onToggleApproved: (m) => void toggleApproved(m),
       onTogglePadding: (m) => void togglePadding(m),
       onAdjust: setAdjustTarget,
       onDelete: setDeleteTarget,
       onCopyBid: copyBid,
       onPreview: openPreview,
     }),
-    [toggleApproved, togglePadding, copyBid, openPreview],
+    [togglePadding, copyBid, openPreview],
   );
 
-  if (!seasonReady || loading) return <LoadingBlock label="加载选图中…" />;
-  if (error || !data) return <ErrorBlock message={error || "没有数据"} onRetry={load} />;
+  if (!seasonReady) return <LoadingBlock label="加载选图中…" />;
+  const hasFreshData = !!data && dataKeyRef.current === queryKey;
+  // 只有当前筛选对应的数据已就绪才渲染列表；数据刷新时保留旧列表，避免滚动/加载更多丢失。
+  if (loading && !hasFreshData) return <LoadingBlock label="加载选图中…" />;
+  if (!data || !hasFreshData) {
+    if (error) return <ErrorBlock message={error} onRetry={load} />;
+    return <LoadingBlock label="加载选图中…" />;
+  }
 
   const selectedMaps = data.filter((m) => selectedIds.has(m.id));
+  const seasonSummary = season ? seasonLabel(settings, season) || season : "全部赛季";
+  const categorySummary = category === "全部" ? "全部阶段" : (CATEGORY_LABEL[category] ?? category);
+  const modSummary = modFilter === "全部" ? "全部 MOD" : modFilter;
+  const paddingSummary = paddingFilter === "全部" ? "全部审图状态" : paddingFilter;
 
   return (
     <div>
       {/* Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display font-bold text-2xl text-(--pc-ink)">选图管理</h2>
-          <p className="mt-1 text-xs text-(--pc-faint)">
-            共 {data.length} 张选图 · {paddingCount} 张审图中
-          </p>
+      <div className="staff-mappool-head mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="stamp-button staff-mappool-head__stamp staff-tone-blue"
+            aria-hidden="true"
+          >
+            <MapIcon className="h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="staff-mappool-head__title">选图管理</h2>
+            <div className="staff-mappool-head__meta">
+              <span className="staff-mappool-chip staff-mappool-chip--blue">
+                共 {data.length} 张
+              </span>
+              <span className="staff-mappool-chip staff-mappool-chip--teal">
+                已过审 {approvedCount}
+              </span>
+              <span className="staff-mappool-chip staff-mappool-chip--yellow">
+                审图中 {paddingCount}
+              </span>
+            </div>
+          </div>
         </div>
         <Dialog
           open={addOpen}
           onOpenChange={(o) => {
-            setAddOpen(o);
-            if (o) {
-              setAddSeason(seasonOptions[seasonOptions.length - 1]?.value ?? "");
-            } else {
-              resetStats();
-              setAddSeason("");
-              setMapType("normal");
-            }
+            if (o) return;
+            if (busy === "add") return;
+            closeAddDialog();
           }}
         >
-          <DialogTrigger asChild>
-            <Button variant="primary">+ 添加选图</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <Button
+            variant="primary"
+            className="ml-auto"
+            aria-haspopup="dialog"
+            aria-expanded={addOpen}
+            onClick={(event) => openAddDialog(event.currentTarget)}
+          >
+            <Plus className="mr-1.5 h-4 w-4" /> 添加选图
+          </Button>
+          <DialogContent
+            className="max-w-2xl"
+            onCloseAutoFocus={(event) => {
+              const opener = addOpenerRef.current;
+              if (!opener || !opener.isConnected) return;
+              event.preventDefault();
+              opener.focus({ preventScroll: true });
+            }}
+          >
             <DialogHeader>
               <DialogTitle>添加选图</DialogTitle>
               <DialogDescription>粘贴 osu 谱面链接，解析后选择难度与 MOD。</DialogDescription>
@@ -727,7 +938,7 @@ export default function MapSelectionManagement() {
                   <Label>谱面链接</Label>
                   <Input
                     value={bmUrl}
-                    onChange={(e) => setBmUrl(e.target.value)}
+                    onChange={(e) => handleBmUrlChange(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void parseUrl();
                     }}
@@ -834,7 +1045,9 @@ export default function MapSelectionManagement() {
               <Button
                 variant="primary"
                 onClick={addSelection}
-                disabled={busy === "add" || !addSeason || !addCategory || !beatmapReady}
+                disabled={
+                  busy === "add" || parseBusy || !addSeason || !addCategory || !beatmapReady
+                }
                 className="max-[767px]:w-full"
               >
                 {busy === "add" ? "提交中…" : "添加"}
@@ -844,13 +1057,26 @@ export default function MapSelectionManagement() {
         </Dialog>
       </div>
 
+      {error && (
+        <InlineAlert className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <span>刷新列表失败：{error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="font-bold underline underline-offset-2"
+          >
+            重试
+          </button>
+        </InlineAlert>
+      )}
+
       {/*
         搜索框 + 筛选条件：
         移动端维持原布局（搜索框单独吸顶、筛选两列网格）—— 外层用 display:contents，
         让吸顶搜索框的包含块仍是页面级根节点；
         PC 端外层变为一行 flex（整条工具栏吸顶），搜索框与筛选条件并列同行，放不下时自动换行。
       */}
-      <div className="contents sm:sticky sm:top-2 sm:z-30 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+      <div className="staff-mappool-toolbar contents sm:sticky sm:top-2 sm:z-30 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         <div className="sticky top-2 z-30 mb-2 min-w-0 sm:static sm:z-auto sm:mb-0 sm:grow sm:basis-64">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2 text-(--pc-faint)" />
@@ -884,9 +1110,9 @@ export default function MapSelectionManagement() {
         </div>
 
         {/* 筛选条件（移动端两列网格；PC 端与搜索同行，放不下时自动换行） */}
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="staff-mappool-filter-grid grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <Label className="shrink-0 text-xs text-(--pc-faint)">赛季</Label>
+            <Label className="staff-filter-label shrink-0 staff-tone-rose">赛季</Label>
             <Select value={season} onValueChange={(v) => setSeason(v)}>
               <SelectTrigger className="min-w-0 w-full sm:w-32">
                 <SelectValue placeholder="全部" />
@@ -902,7 +1128,7 @@ export default function MapSelectionManagement() {
             </Select>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <Label className="shrink-0 text-xs text-(--pc-faint)">类别</Label>
+            <Label className="staff-filter-label shrink-0 staff-tone-teal">类别</Label>
             <Select value={category} onValueChange={(v) => setCategory(v)}>
               <SelectTrigger className="min-w-0 w-full sm:w-28">
                 <SelectValue />
@@ -918,7 +1144,7 @@ export default function MapSelectionManagement() {
             </Select>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <Label className="shrink-0 text-xs text-(--pc-faint)">MOD</Label>
+            <Label className="staff-filter-label shrink-0 staff-tone-blue">MOD</Label>
             <Select value={modFilter} onValueChange={setModFilter}>
               <SelectTrigger className="min-w-0 w-full sm:w-36">
                 <SelectValue />
@@ -933,7 +1159,7 @@ export default function MapSelectionManagement() {
             </Select>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <Label className="shrink-0 text-xs text-(--pc-faint)">审图状态</Label>
+            <Label className="staff-filter-label shrink-0 staff-tone-yellow">审图状态</Label>
             <Select value={paddingFilter} onValueChange={setPaddingFilter}>
               <SelectTrigger className="min-w-0 w-full sm:w-32">
                 <SelectValue />
@@ -950,16 +1176,15 @@ export default function MapSelectionManagement() {
 
       {/* 视图切换 / 统计：不吸顶，随页面滚动 */}
       <div className="mt-3 flex flex-wrap items-center gap-2 sm:justify-end sm:gap-3">
-        <div className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 shadow-[2px_2px_0px_rgba(0,0,0,0.06)] sm:ml-auto sm:flex-none">
+        <div className="staff-mappool-viewtoggle flex h-10 min-w-0 flex-1 items-center justify-center gap-1 sm:ml-auto sm:flex-none">
           {(["card", "table"] as const).map((v) => (
             <button
               key={v}
+              type="button"
               onClick={() => setView(v)}
               className={cn(
-                "flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors sm:flex-none",
-                view === v
-                  ? "bg-pc-blue text-pc-cream"
-                  : "bg-transparent text-(--pc-slate) hover:text-(--pc-ink)",
+                "staff-mappool-viewtoggle__btn flex flex-1 items-center justify-center gap-1 text-sm sm:flex-none",
+                view === v && "is-active",
               )}
             >
               {v === "card" ? (
@@ -984,27 +1209,62 @@ export default function MapSelectionManagement() {
             </Button>
           </HoverCardTrigger>
           <HoverCardContent side="bottom" align="end" className="w-auto p-0">
-            <StageStatsList
-              rows={statRows}
-              listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint] p-3"
-              emptyClassName="p-4 text-xs text-(--pc-faint)"
-            />
+            {statsLoading ? (
+              <p className="p-4 text-xs text-(--pc-faint)">加载统计中…</p>
+            ) : statsError ? (
+              <div className="p-4 text-xs text-pc-primary">
+                加载失败：{statsError}
+                <button
+                  type="button"
+                  onClick={() => void reloadStats()}
+                  className="ml-2 font-bold underline underline-offset-2"
+                >
+                  重试
+                </button>
+              </div>
+            ) : (
+              <StageStatsList
+                rows={statRows}
+                listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint] p-3"
+                emptyClassName="p-4 text-xs text-(--pc-faint)"
+              />
+            )}
           </HoverCardContent>
         </HoverCard>
       </div>
 
       {/* Summary：已选数量显示在左下浮动全选按钮角标上 */}
-      <div className="mt-4 flex items-center text-xs text-(--pc-faint)">
-        <span>
-          当前筛选：{season || "全部赛季"} / {category} / {modFilter} / {paddingFilter} · 共{" "}
-          {filtered.length} 张{lazyList.length < filtered.length && `（已显示 ${lazyList.length}）`}
+      <div className="staff-mappool-summary mt-4">
+        <span className="staff-mappool-summary__label">当前筛选</span>
+        <span className="staff-mappool-chip staff-mappool-chip--blue">{seasonSummary}</span>
+        <span className="staff-mappool-chip staff-mappool-chip--teal">{categorySummary}</span>
+        <span className="staff-mappool-chip staff-mappool-chip--rose">{modSummary}</span>
+        <span className="staff-mappool-chip staff-mappool-chip--yellow">{paddingSummary}</span>
+        <span className="staff-mappool-summary__total">
+          共 {filtered.length} 张
+          {lazyList.length < filtered.length && `（已显示 ${lazyList.length}）`}
         </span>
+        {selectedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={clearSelected}
+            className="text-xs font-bold text-pc-primary underline underline-offset-2 hover:text-pc-primary/80"
+          >
+            已选 {selectedIds.size} 张 · 清空
+          </button>
+        )}
       </div>
 
       {filtered.length === 0 ? (
         <EmptyHint>{data.length === 0 ? "暂无选图" : "没有符合筛选条件的选图"}</EmptyHint>
       ) : view === "table" ? (
-        <MapTableView groups={groups} commentsByMap={commentsByMap} actions={viewActions} />
+        <MapTableView
+          groups={groups}
+          commentsByMap={commentsByMap}
+          actions={viewActions}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+        />
       ) : (
         <MapCardView
           groups={groups}
@@ -1057,13 +1317,14 @@ export default function MapSelectionManagement() {
         open={!!commentTarget}
         onOpenChange={(o) => !o && setCommentTarget(null)}
         map={commentTarget}
+        onCommentsChange={handleCommentsChange}
       />
 
       <AdjustStatsDialog
         open={!!adjustTarget}
         onOpenChange={(o) => !o && setAdjustTarget(null)}
         map={adjustTarget}
-        onSaved={load}
+        onSaved={refreshAll}
       />
 
       {previewDialog}
@@ -1079,80 +1340,102 @@ export default function MapSelectionManagement() {
               {season ? `赛季 ${seasonLabel(settings, season)}` : "全部赛季"} 图池统计数据
             </DialogDescription>
           </DialogHeader>
-          <StageStatsList
-            rows={statRows}
-            listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint]"
-            emptyClassName="py-4 text-center text-xs text-(--pc-faint)"
-          />
+          {statsLoading ? (
+            <p className="py-6 text-center text-xs text-(--pc-faint)">加载统计中…</p>
+          ) : statsError ? (
+            <div className="rounded-xl bg-pc-primary/10 p-4 text-center text-sm text-pc-primary">
+              加载统计失败：{statsError}
+              <button
+                type="button"
+                onClick={() => void reloadStats()}
+                className="ml-2 font-bold underline underline-offset-2"
+              >
+                重试
+              </button>
+            </div>
+          ) : (
+            <StageStatsList
+              rows={statRows}
+              listClassName="flex max-h-[70vh] flex-col gap-2 overflow-y-auto overscroll-contain [contain:paint]"
+              emptyClassName="py-4 text-center text-xs text-(--pc-faint)"
+            />
+          )}
         </DialogContent>
       </Dialog>
 
-      {/* 左下浮动：一键全选（右上角角标显示已选数）/ 批量过审（选中后横向出现在右侧） */}
-      <div className="fixed bottom-6 left-6 z-40 flex items-center gap-2">
-        <div className="relative">
+      {createPortal(
+        <>
+          {/* 左下浮动：一键全选（右上角角标显示已选数）/ 批量过审（选中后横向出现在右侧） */}
+          <div className="fixed bottom-6 left-6 z-40 flex items-center gap-2">
+            <div className="relative">
+              <Button
+                variant="custom"
+                size="icon"
+                onClick={toggleSelectAll}
+                disabled={unapprovedFiltered.length === 0}
+                title={allSelected ? "取消全选" : `一键全选 (${unapprovedFiltered.length})`}
+                aria-label={allSelected ? "取消全选" : "一键全选"}
+                className="h-12 w-12 rounded-full border-2 border-(--pc-border) bg-(--pc-white) p-0 text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)] hover:bg-(--pc-paper)"
+              >
+                <CheckSquare className="h-6 w-6" strokeWidth={2.5} />
+              </Button>
+              {selectedIds.size > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-(--pc-white) bg-pc-primary px-1 text-[10px] font-bold leading-none text-pc-cream shadow-xs">
+                  {selectedIds.size > 99 ? "99+" : selectedIds.size}
+                </span>
+              )}
+            </div>
+            {selectedIds.size > 0 && (
+              <Button
+                variant="custom"
+                onClick={() => setBatchOpen(true)}
+                className="h-10 rounded-full border-2 border-(--pc-border) bg-pc-teal px-4 text-pc-cream shadow-[3px_3px_0px_rgba(0,0,0,0.12)] hover:bg-pc-teal/90"
+              >
+                批量过审 ({selectedIds.size})
+              </Button>
+            )}
+          </div>
+
+          {/* 右下浮动：快速跳下一个 MOD（固定 right-6，不随返回顶部移动） */}
           <Button
-            variant="outline"
+            variant="custom"
             size="icon"
-            onClick={toggleSelectAll}
-            disabled={unapprovedFiltered.length === 0}
-            title={allSelected ? "取消全选" : `一键全选 (${unapprovedFiltered.length})`}
-            aria-label={allSelected ? "取消全选" : "一键全选"}
-            className="h-12 w-12 rounded-full border-2 border-(--pc-border) bg-(--pc-white) p-0 text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)] hover:bg-(--pc-paper)"
+            onClick={cycleMod}
+            disabled={modSections.length === 0}
+            title="跳转到下一个 MOD 区块"
+            aria-label="跳转到下一个 MOD 区块"
+            className={cn(
+              "fixed bottom-20 right-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
+              "bg-(--pc-white) text-pc-blue shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
+              "transition-[background-color,box-shadow,transform] duration-200",
+              "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+            )}
           >
-            <CheckSquare className="h-6 w-6" strokeWidth={2.5} />
+            <SkipForward className="h-5 w-5" strokeWidth={2.5} />
           </Button>
-          {selectedIds.size > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-(--pc-white) bg-pc-primary px-1 text-[10px] font-bold leading-none text-pc-cream shadow-xs">
-              {selectedIds.size > 99 ? "99+" : selectedIds.size}
-            </span>
-          )}
-        </div>
-        {selectedIds.size > 0 && (
+
+          {/* 右下浮动：添加图池（返回顶部出现时左移让位） */}
           <Button
-            variant="teal"
-            onClick={() => setBatchOpen(true)}
-            className="h-10 rounded-full shadow-[3px_3px_0px_rgba(0,0,0,0.12)]"
+            variant="custom"
+            size="icon"
+            onClick={(event) => openAddDialog(event.currentTarget)}
+            title="添加图池"
+            aria-label="添加图池"
+            aria-haspopup="dialog"
+            aria-expanded={addOpen}
+            className={cn(
+              "fixed bottom-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
+              "bg-(--pc-white) text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
+              "transition-[right,background-color,box-shadow,transform] duration-300 ease-out",
+              "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
+              backToTopVisible ? "right-20" : "right-6",
+            )}
           >
-            批量过审 ({selectedIds.size})
+            <Plus className="h-6 w-6" strokeWidth={2.5} />
           </Button>
-        )}
-      </div>
-
-      {/* 右下浮动：快速跳下一个 MOD（固定 right-6，不随返回顶部移动） */}
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={cycleMod}
-        disabled={modSections.length === 0}
-        title="跳转到下一个 MOD 区块"
-        aria-label="跳转到下一个 MOD 区块"
-        className={cn(
-          "fixed bottom-20 right-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
-          "bg-(--pc-white) text-pc-blue shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
-          "transition-[background-color,box-shadow,transform] duration-200",
-          "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
-        )}
-      >
-        <SkipForward className="h-5 w-5" strokeWidth={2.5} />
-      </Button>
-
-      {/* 右下浮动：添加图池（返回顶部出现时左移让位） */}
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={() => setAddOpen(true)}
-        title="添加图池"
-        aria-label="添加图池"
-        className={cn(
-          "fixed bottom-6 z-40 grid h-12 w-12 place-items-center rounded-full border-2 border-(--pc-border) p-0",
-          "bg-(--pc-white) text-pc-primary shadow-[3px_3px_0px_rgba(0,0,0,0.12)]",
-          "transition-[right,background-color,box-shadow,transform] duration-300 ease-out",
-          "hover:bg-(--pc-paper) hover:shadow-[4px_4px_0px_rgba(0,0,0,0.14)] active:scale-95",
-          backToTopVisible ? "right-20" : "right-6",
-        )}
-      >
-        <Plus className="h-6 w-6" strokeWidth={2.5} />
-      </Button>
+        </>,
+        document.body,
+      )}
     </div>
   );
 }

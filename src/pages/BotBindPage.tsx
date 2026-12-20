@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
 import { useAsync } from "@/hooks/useFetch";
 import { useStoredState } from "@/hooks/useStoredState";
+import { safeSessionStorage } from "@/lib/storage";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { useOsuAuth, type AuthUrlResponse } from "@/hooks/use-osu-auth";
 import { toast } from "@/hooks/use-toast";
@@ -13,17 +14,18 @@ import type { BotBindLinkInfo } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineAlert } from "@/components/paper/paper";
+import AuthShell from "@/components/paper/auth-shell";
 
 const TOKEN_KEY = "astarcup_bind_token";
 
 /** 清空 token 时移除键，保持与旧版 sessionStorage.removeItem 相同语义 */
 const tokenStorage = {
-  getItem: (key: string) => sessionStorage.getItem(key),
+  getItem: (key: string) => safeSessionStorage.getItem(key),
   setItem: (key: string, value: string) => {
-    if (value) sessionStorage.setItem(key, value);
-    else sessionStorage.removeItem(key);
+    if (value) safeSessionStorage.setItem(key, value);
+    else safeSessionStorage.removeItem(key);
   },
-  removeItem: (key: string) => sessionStorage.removeItem(key),
+  removeItem: (key: string) => safeSessionStorage.removeItem(key),
 };
 
 function readTokenFromHash(): string {
@@ -36,10 +38,7 @@ export default function BotBindPage() {
   const { user, loading } = useApp();
   const [token, setToken] = useStoredState<string>(TOKEN_KEY, "", { storage: tokenStorage });
   const [tokenReady, setTokenReady] = useState(false);
-  const {
-    busy: loginBusy,
-    start: startLogin,
-  } = useOsuAuth(() => {
+  const { busy: loginBusy, start: startLogin } = useOsuAuth(() => {
     const query = new URLSearchParams({ redirect: "/bind" }).toString();
     return api.get<AuthUrlResponse>(`/api/auth/url?${query}`);
   });
@@ -97,70 +96,16 @@ export default function BotBindPage() {
 
   if (loading || !tokenReady) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
+      <AuthShell>
         <LoadingBlock label="加载绑定信息…" />
-      </div>
+      </AuthShell>
     );
   }
 
-  if (!token) {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-pc-primary" />
-              绑定链接无效
-            </CardTitle>
-            <CardDescription>链接缺少绑定令牌。</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-(--pc-slate)">
-              请回到 QQ 私聊，向机器人发送 <span className="font-mono">/bind</span>{" "}
-              获取新的绑定链接。
-            </p>
-            <Button asChild variant="outline">
-              <Link to="/">
-                <Home className="h-4 w-4" />
-                返回首页
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bot className="h-5 w-5 text-pc-blue" />
-              登录后继续绑定
-            </CardTitle>
-            <CardDescription>
-              需要使用 osu! 账号登录，确认把当前 QQ / 平台账号绑定到你的选手资料。
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-xl border-2 border-pc-yellow/40 bg-pc-yellow/15 p-4 text-sm text-(--pc-slate)">
-              绑定后，该平台账号可以通过机器人查询和修改你的比赛预约。请确认链接来自你本人的私聊。
-            </div>
-            <Button variant="primary" onClick={() => void handleLogin()} disabled={loginBusy}>
-              <LogIn className="h-4 w-4" />
-              {loginBusy ? "正在获取授权链接…" : "使用 osu! 账号登录并继续"}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
+  // 绑定成功会清空 token，成功结果必须优先于「缺少 token」分支，否则成功页会被判成无效链接。
   if (confirm.data) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
+      <AuthShell>
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -190,21 +135,77 @@ export default function BotBindPage() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </AuthShell>
     );
   }
 
-  if (inspect.loading) {
+  if (!token) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
+      <AuthShell>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5 text-pc-primary" />
+              绑定链接无效
+            </CardTitle>
+            <CardDescription>链接缺少绑定令牌。</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-(--pc-slate)">
+              请回到 QQ 私聊，向机器人发送 <span className="font-mono">/bind</span>{" "}
+              获取新的绑定链接。
+            </p>
+            <Button asChild variant="outline">
+              <Link to="/">
+                <Home className="h-4 w-4" />
+                返回首页
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </AuthShell>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthShell>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-pc-blue" />
+              登录后继续绑定
+            </CardTitle>
+            <CardDescription>
+              需要使用 osu! 账号登录，确认把当前 QQ / 平台账号绑定到你的选手资料。
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="rounded-xl border-2 border-pc-yellow/40 bg-pc-yellow/15 p-4 text-sm text-(--pc-slate)">
+              绑定后，该平台账号可以通过机器人查询和修改你的比赛预约。请确认链接来自你本人的私聊。
+            </div>
+            <Button variant="primary" onClick={() => void handleLogin()} disabled={loginBusy}>
+              <LogIn className="h-4 w-4" />
+              {loginBusy ? "正在获取授权链接…" : "使用 osu! 账号登录并继续"}
+            </Button>
+          </CardContent>
+        </Card>
+      </AuthShell>
+    );
+  }
+
+  // token + 登录态已具备但校验还没开始时，不要先闪过「绑定链接无效」。
+  if (inspect.loading || (!inspect.data && !inspect.error)) {
+    return (
+      <AuthShell>
         <LoadingBlock label="校验绑定链接…" />
-      </div>
+      </AuthShell>
     );
   }
 
   if (inspect.error || !inspect.data) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
+      <AuthShell>
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -222,13 +223,13 @@ export default function BotBindPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthShell>
     );
   }
 
   const info = inspect.data;
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 md:px-8 md:py-16">
+    <AuthShell>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -244,7 +245,9 @@ export default function BotBindPage() {
               <span className="min-w-0 max-w-[70%] text-right font-bold break-words text-(--pc-ink)">
                 {platformLabel(info.platform)}
                 <br />
-                <span className="break-all">{platformUserLabel(info.platform, info.platformUserId)}</span>
+                <span className="break-all">
+                  {platformUserLabel(info.platform, info.platformUserId)}
+                </span>
               </span>
             </div>
             <div className="flex items-start justify-between gap-3">
@@ -257,7 +260,9 @@ export default function BotBindPage() {
             </div>
             <div className="flex items-start justify-between gap-3">
               <span className="shrink-0 text-(--pc-faint)">链接有效期</span>
-              <span className="min-w-0 text-right text-(--pc-slate)">{formatDateTime(info.expiresAt)}</span>
+              <span className="min-w-0 text-right text-(--pc-slate)">
+                {formatDateTime(info.expiresAt)}
+              </span>
             </div>
           </div>
 
@@ -296,6 +301,6 @@ export default function BotBindPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </AuthShell>
   );
 }

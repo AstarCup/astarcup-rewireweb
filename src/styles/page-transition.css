@@ -7,7 +7,8 @@
   inset: 0;
   z-index: 100;
   overflow: hidden;
-  pointer-events: none;
+  /* 幕布覆盖期间必须吞掉点击，避免旧页或已被遮住的新页控件被误触 */
+  pointer-events: auto;
 }
 
 /* 各色层同宽（需与 PageTransition.tsx 中 LAYER_WIDTH_VW 保持一致）：

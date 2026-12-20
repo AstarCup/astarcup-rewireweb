@@ -11,7 +11,7 @@
 .roster-card {
   --roster-accent: var(--pc-teal);
   --roster-tilt: 0deg;
-  --roster-radius: 28px 10px 28px 10px;
+  --roster-radius: 10px 10px 28px 10px;
   position: relative;
   z-index: 0;
   transform: rotate(var(--roster-tilt));
@@ -20,7 +20,7 @@
 
 /* 角朝向相反的卡片，让名单不像一整块规整的网格 */
 .roster-card--reverse {
-  --roster-radius: 10px 28px 10px 28px;
+  --roster-radius: 10px 10px 28px 10px;
 }
 
 .roster-card:hover,

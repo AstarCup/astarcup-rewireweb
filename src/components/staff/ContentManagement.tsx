@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
 import { SectionTitle, SectionHeader } from "@/components/paper/paper";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,15 +41,6 @@ function todayLocal(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** 资讯 / 规则列表的空状态纸片（两处文案不同，样式一致） */
-function EmptyCard({ children }: { children: ReactNode }) {
-  return (
-    <p className="mt-4 rounded-2xl bg-(--pc-white) p-6 text-sm text-(--pc-slate) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
-      {children}
-    </p>
-  );
 }
 
 /** 标题 → slug；纯中文标题没有 ASCII 字符时退回 news-日期 */
@@ -107,6 +99,7 @@ export default function ContentManagement() {
   const {
     data: rules,
     loading: rulesLoading,
+    error: rulesError,
     refetch: refetchRules,
   } = useFetch<SeasonRule[]>(() => api.get("/api/admin/rules"));
 
@@ -255,7 +248,7 @@ export default function ContentManagement() {
   };
 
   return (
-    <div className="p-6">
+    <div>
       {/* ============ 资讯 ============ */}
       <SectionHeader>
         <SectionTitle className="mb-0">资讯管理</SectionTitle>
@@ -265,7 +258,7 @@ export default function ContentManagement() {
       </SectionHeader>
 
       {newsList.length === 0 ? (
-        <EmptyCard>还没有资讯。</EmptyCard>
+        <EmptyHint>还没有资讯。</EmptyHint>
       ) : (
         <PaperTable minWidth={720} className="mt-4">
           <Thead>
@@ -277,45 +270,45 @@ export default function ContentManagement() {
               <Th className="text-right">操作</Th>
             </tr>
           </Thead>
-            <tbody>
-              {newsList.map((n) => (
-                <tr
-                  key={n.id}
-                  className="border-b border-(--pc-border) last:border-0 hover:bg-(--pc-paper)"
-                >
-                  <td className="whitespace-nowrap px-4 py-3 text-(--pc-slate)">{n.date || "-"}</td>
-                  <td className="px-4 py-3">
-                    <div className="font-bold text-(--pc-ink)">{n.title}</div>
-                    {n.description && (
-                      <div className="mt-0.5 text-xs text-(--pc-slate)">{n.description}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-(--pc-slate)">{n.slug}</td>
-                  <td className="px-4 py-3">
-                    {n.published ? (
-                      <Badge variant="teal">已发布</Badge>
-                    ) : (
-                      <Badge variant="outline">草稿</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => void openEdit(n)}>
-                        <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-[#e85d75]"
-                        onClick={() => setDeleteTarget(n)}
-                      >
-                        <Trash2 className="mr-1 h-3.5 w-3.5" /> 删除
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+          <tbody>
+            {newsList.map((n) => (
+              <tr
+                key={n.id}
+                className="border-b border-(--pc-border) last:border-0 hover:bg-(--pc-paper)"
+              >
+                <td className="whitespace-nowrap px-4 py-3 text-(--pc-slate)">{n.date || "-"}</td>
+                <td className="px-4 py-3">
+                  <div className="font-bold text-(--pc-ink)">{n.title}</div>
+                  {n.description && (
+                    <div className="mt-0.5 text-xs text-(--pc-slate)">{n.description}</div>
+                  )}
+                </td>
+                <td className="px-4 py-3 font-mono text-xs text-(--pc-slate)">{n.slug}</td>
+                <td className="px-4 py-3">
+                  {n.published ? (
+                    <Badge variant="teal">已发布</Badge>
+                  ) : (
+                    <Badge variant="outline">草稿</Badge>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" size="sm" onClick={() => void openEdit(n)}>
+                      <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-[#e85d75]"
+                      onClick={() => setDeleteTarget(n)}
+                    >
+                      <Trash2 className="mr-1 h-3.5 w-3.5" /> 删除
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
         </PaperTable>
       )}
 
@@ -329,9 +322,14 @@ export default function ContentManagement() {
                 正文为 Markdown，保存后前台「赛事资讯」与首页立即生效。
               </DialogDescription>
             </div>
-            <Button className="shrink-0" onClick={() => void saveForm()} disabled={formBusy}>
-              {formBusy ? "保存中…" : "保存"}
-            </Button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="outline" onClick={() => setForm(null)} disabled={formBusy}>
+                取消
+              </Button>
+              <Button className="shrink-0" onClick={() => void saveForm()} disabled={formBusy}>
+                {formBusy ? "保存中…" : "保存"}
+              </Button>
+            </div>
           </div>
           {form && (
             <div className={DIALOG_BODY}>
@@ -406,6 +404,8 @@ export default function ContentManagement() {
         </SectionHeader>
         {rulesLoading ? (
           <LoadingBlock label="加载规则中…" />
+        ) : rulesError ? (
+          <ErrorBlock message={rulesError} onRetry={() => void refetchRules()} />
         ) : (
           <>
             <PaperTable minWidth={720} className="mt-4">
@@ -417,51 +417,48 @@ export default function ContentManagement() {
                   <Th className="text-right">操作</Th>
                 </tr>
               </Thead>
-                <tbody>
-                  {(rules ?? []).map((r) => (
-                    <tr
-                      key={r.season}
-                      onClick={() => openRuleEdit(r)}
-                      className={cn(
-                        "cursor-pointer border-b border-(--pc-border) last:border-0 hover:bg-(--pc-paper)",
-                        ruleDialog.open && ruleDialog.season === r.season && "bg-(--pc-paper)",
-                      )}
-                    >
-                      <td className="px-4 py-3">
-                        <Badge variant="teal">{r.season}</Badge>
-                      </td>
-                      <td className="max-w-[380px] px-4 py-3 font-mono text-xs text-(--pc-slate)">
-                        <span className="line-clamp-2">{rulePreview(r.content)}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-(--pc-slate)">
-                        {r.updatedAt ? formatDateTime(r.updatedAt) : "-"}
-                      </td>
-                      <td className="px-4 py-3">
-                        {/* 操作区只需阻止行点击冒泡，本身没有交互语义 */}
-                        <div
-                          className="flex justify-end gap-2"
-                          onClick={(e) => e.stopPropagation()}
+              <tbody>
+                {(rules ?? []).map((r) => (
+                  <tr
+                    key={r.season}
+                    onClick={() => openRuleEdit(r)}
+                    className={cn(
+                      "cursor-pointer border-b border-(--pc-border) last:border-0 hover:bg-(--pc-paper)",
+                      ruleDialog.open && ruleDialog.season === r.season && "bg-(--pc-paper)",
+                    )}
+                  >
+                    <td className="px-4 py-3">
+                      <Badge variant="teal">{r.season}</Badge>
+                    </td>
+                    <td className="max-w-[380px] px-4 py-3 font-mono text-xs text-(--pc-slate)">
+                      <span className="line-clamp-2">{rulePreview(r.content)}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-(--pc-slate)">
+                      {r.updatedAt ? formatDateTime(r.updatedAt) : "-"}
+                    </td>
+                    <td className="px-4 py-3">
+                      {/* 操作区只需阻止行点击冒泡，本身没有交互语义 */}
+                      <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                        <Button variant="outline" size="sm" onClick={() => openRuleEdit(r)}>
+                          <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-[#e85d75]"
+                          onClick={() => setDeleteRuleSeason(r.season)}
                         >
-                          <Button variant="outline" size="sm" onClick={() => openRuleEdit(r)}>
-                            <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-[#e85d75]"
-                            onClick={() => setDeleteRuleSeason(r.season)}
-                          >
-                            <Trash2 className="mr-1 h-3.5 w-3.5" /> 删除
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+                          <Trash2 className="mr-1 h-3.5 w-3.5" /> 删除
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </PaperTable>
 
             {(rules ?? []).length === 0 && !ruleDialog.open && (
-              <EmptyCard>还没有赛季规则。</EmptyCard>
+              <EmptyHint>还没有赛季规则。</EmptyHint>
             )}
           </>
         )}

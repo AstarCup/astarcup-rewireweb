@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import { fmt } from "@/lib/utils";
 import { useStoredState } from "@/hooks/useStoredState";
+import { safeLocalStorage } from "@/lib/storage";
 import { hub, invokeHub, type RefMod, type RefRoomState } from "@/lib/ref";
 import { fmtLength, poolMapMods } from "@/lib/mappool";
 import { BeatmapRow } from "@/components/referee/BeatmapRow";
@@ -114,7 +115,7 @@ export default function MappoolPicker({ open, onOpenChange, room }: MappoolPicke
   const [prefs, setPrefs] = useStoredState<PickPrefs>(
     PICK_PREFS_KEY,
     {},
-    { storage: typeof window !== "undefined" ? window.localStorage : undefined, json: true },
+    { storage: safeLocalStorage, json: true },
   );
   /** 空图池时自动换到有图的赛季（每次打开只做一次） */
   const autoSwitchRef = useRef(false);

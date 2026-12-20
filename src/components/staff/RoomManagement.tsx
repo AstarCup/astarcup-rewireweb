@@ -154,6 +154,7 @@ export default function RoomManagement() {
       setOpen(false);
       setForm(EMPTY_FORM);
       setDateObj(undefined);
+      setNewRoomSeason("");
       void load();
     } else {
       toast({ variant: "destructive", title: "创建失败" });
@@ -223,6 +224,7 @@ export default function RoomManagement() {
 
   const resetBatch = () => {
     setBatchDateObj(undefined);
+    setBatchSeason("");
     setBatchStage("");
     setBatchMax("");
     setBatchProgress(0);
@@ -310,6 +312,8 @@ export default function RoomManagement() {
             onOpenChange={(o) => {
               setOpen(o);
               if (!o) {
+                setForm(EMPTY_FORM);
+                setNewRoomSeason("");
                 setDateObj(undefined);
                 setDateOpen(false);
               }
@@ -650,9 +654,7 @@ export default function RoomManagement() {
       </SectionHeader>
 
       {rooms.length === 0 ? (
-        <EmptyHint>
-          {activeSeason === "all" ? "还没有房间。" : "当前赛季还没有房间。"}
-        </EmptyHint>
+        <EmptyHint>{activeSeason === "all" ? "还没有房间。" : "当前赛季还没有房间。"}</EmptyHint>
       ) : (
         <PaperTable minWidth={900}>
           <Thead>
@@ -668,63 +670,61 @@ export default function RoomManagement() {
               <Th>操作</Th>
             </tr>
           </Thead>
-            <tbody>
-              {rooms.map((room) => {
-                const scheduleCount = room.schedules?.length ?? room.scheduleIds?.length ?? 0;
-                const stageLabel = stageLabelOf(room);
-                return (
-                  <tr
-                    key={room.id}
-                    className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-(--pc-ink)">{room.roomName}</p>
-                      {room.description && (
-                        <p className="mt-0.5 text-xs text-(--pc-faint)">{room.description}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <SeasonSelect
-                        value={(room.season ?? "").toLowerCase()}
-                        onChange={(v) => void changeSeason(room, v)}
-                        options={seasonOptions}
-                        className="h-8 w-24"
-                        disabled={seasonBusy === room.id}
-                      />
-                    </td>
-                    <td className="px-4 py-3 font-sans text-(--pc-slate)">{stageLabel}</td>
-                    <td className="px-4 py-3 font-sans text-(--pc-slate)">{room.matchNumber}</td>
-                    <td className="px-4 py-3 font-sans text-(--pc-slate)">
-                      {formatWallClock(room.matchTime)}
-                    </td>
-                    <td className="px-4 py-3 font-sans text-(--pc-slate)">
-                      {room.maxParticipants}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={statusVariant(room.status)}>{room.status}</Badge>
-                    </td>
-                    <td className="px-4 py-3 font-sans text-(--pc-slate)">
-                      {scheduleCount > 0 ? scheduleCount : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(room)}>
-                        删除
-                      </Button>
-                      <ConfirmDeleteDialog
-                        open={deleteTarget?.id === room.id}
-                        onOpenChange={(o) => !o && setDeleteTarget(null)}
-                        title="删除房间"
-                        description={`确定要删除「${room.roomName}」吗？此操作不可撤销，房间下的赛程、比分、对战与人员安排会一并删除。`}
-                        busy={delBusy !== null}
-                        onConfirm={() => {
-                          void removeRoom(room.id).then(() => setDeleteTarget(null));
-                        }}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+          <tbody>
+            {rooms.map((room) => {
+              const scheduleCount = room.schedules?.length ?? room.scheduleIds?.length ?? 0;
+              const stageLabel = stageLabelOf(room);
+              return (
+                <tr
+                  key={room.id}
+                  className="border-b border-(--pc-border)/60 hover:bg-(--pc-paper)"
+                >
+                  <td className="px-4 py-3">
+                    <p className="font-bold text-(--pc-ink)">{room.roomName}</p>
+                    {room.description && (
+                      <p className="mt-0.5 text-xs text-(--pc-faint)">{room.description}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <SeasonSelect
+                      value={(room.season ?? "").toLowerCase()}
+                      onChange={(v) => void changeSeason(room, v)}
+                      options={seasonOptions}
+                      className="h-8 w-24"
+                      disabled={seasonBusy === room.id}
+                    />
+                  </td>
+                  <td className="px-4 py-3 font-sans text-(--pc-slate)">{stageLabel}</td>
+                  <td className="px-4 py-3 font-sans text-(--pc-slate)">{room.matchNumber}</td>
+                  <td className="px-4 py-3 font-sans text-(--pc-slate)">
+                    {formatWallClock(room.matchTime)}
+                  </td>
+                  <td className="px-4 py-3 font-sans text-(--pc-slate)">{room.maxParticipants}</td>
+                  <td className="px-4 py-3">
+                    <Badge variant={statusVariant(room.status)}>{room.status}</Badge>
+                  </td>
+                  <td className="px-4 py-3 font-sans text-(--pc-slate)">
+                    {scheduleCount > 0 ? scheduleCount : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(room)}>
+                      删除
+                    </Button>
+                    <ConfirmDeleteDialog
+                      open={deleteTarget?.id === room.id}
+                      onOpenChange={(o) => !o && setDeleteTarget(null)}
+                      title="删除房间"
+                      description={`确定要删除「${room.roomName}」吗？此操作不可撤销，房间下的赛程、比分、对战与人员安排会一并删除。`}
+                      busy={delBusy !== null}
+                      onConfirm={() => {
+                        void removeRoom(room.id).then(() => setDeleteTarget(null));
+                      }}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
         </PaperTable>
       )}
     </div>

@@ -25,7 +25,7 @@
 .paper-stack__under {
   position: absolute;
   inset: 0;
-  border-radius: 1rem;
+  border-radius: 8px 8px 22px 8px;
   transition: transform 0.25s ease-out;
   pointer-events: none;
 }
@@ -136,9 +136,7 @@
 /* 用纸色大字轮廓挖掉表格，模拟矢量「排除重叠」 */
 .mappool-wordmark-mask {
   position: absolute;
-  top: calc(
-    var(--mappool-wordmark-shift) - var(--mappool-wordmark-height) - 0.25rem
-  );
+  top: calc(var(--mappool-wordmark-shift) - var(--mappool-wordmark-height) - 0.25rem);
   right: 4px;
   transform: none;
   color: var(--pc-paper);

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarClock,
@@ -19,21 +20,15 @@ import {
 import { useApp } from "@/lib/app-context";
 import { useStoredState } from "@/hooks/useStoredState";
 import { cn } from "@/lib/utils";
+import { safeLocalStorage } from "@/lib/storage";
 import { LoadingBlock } from "@/components/paper/feedback";
 import { EmptyState } from "@/components/paper/paper";
 import {
   Sidebar,
   SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
   SidebarProvider,
-  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
@@ -52,177 +47,184 @@ import StaffListManagement from "@/components/staff/StaffListManagement";
 import ContentManagement from "@/components/staff/ContentManagement";
 import RefereeConsole from "@/components/staff/RefereeConsole";
 
+/** 四套邮票油墨，对应 staff-cartoon.css 中的色票 */
+type Tone = "rose" | "teal" | "yellow" | "blue";
+
 const TABS = [
   {
     key: "overview",
     label: "概览",
+    tone: "rose" as Tone,
     Icon: LayoutDashboard,
-    color: "text-pc-primary",
     Comp: OverviewManagement,
   },
   {
     key: "mappool",
     label: "选图管理",
+    tone: "blue" as Tone,
     Icon: MapIcon,
-    color: "text-pc-blue",
     Comp: MapSelectionManagement,
   },
   {
     key: "replays",
     label: "回放收集",
+    tone: "teal" as Tone,
     Icon: History,
-    color: "text-pc-teal",
     Comp: ReplayCollectionManagement,
   },
-  { key: "users", label: "用户管理", Icon: Users, color: "text-pc-teal", Comp: UserManagement },
+  {
+    key: "schedules",
+    label: "比赛预约管理",
+    tone: "yellow" as Tone,
+    Icon: CalendarClock,
+    Comp: MatchScheduleManagement,
+  },
   {
     key: "matchups",
     label: "对战列表",
+    tone: "rose" as Tone,
     Icon: Swords,
-    color: "text-pc-primary",
     Comp: MatchupManagement,
   },
   {
     key: "rooms",
     label: "房间管理",
+    tone: "blue" as Tone,
     Icon: DoorOpen,
-    color: "text-pc-yellow",
     Comp: RoomManagement,
   },
   {
     key: "referee",
     label: "裁判控制台",
+    tone: "teal" as Tone,
     Icon: Gavel,
-    color: "text-pc-primary",
     Comp: RefereeConsole,
-  },
-  {
-    key: "schedules",
-    label: "比赛预约管理",
-    Icon: CalendarClock,
-    color: "text-pc-blue",
-    Comp: MatchScheduleManagement,
   },
   {
     key: "streaming",
     label: "房间加入",
+    tone: "yellow" as Tone,
     Icon: Radio,
-    color: "text-pc-yellow",
     Comp: StreamingManagement,
+  },
+  {
+    key: "users",
+    label: "用户管理",
+    tone: "teal" as Tone,
+    Icon: Users,
+    Comp: UserManagement,
   },
   {
     key: "content",
     label: "内容管理",
+    tone: "blue" as Tone,
     Icon: Newspaper,
-    color: "text-pc-blue",
     Comp: ContentManagement,
-  },
-  {
-    key: "settings",
-    label: "系统设置",
-    Icon: Settings,
-    color: "text-pc-slate",
-    Comp: SettingsManagement,
-  },
-  {
-    key: "tasks",
-    label: "计划任务",
-    Icon: Timer,
-    color: "text-pc-teal",
-    Comp: TaskScheduleManagement,
   },
   {
     key: "stafflist",
     label: "工作人员",
+    tone: "rose" as Tone,
     Icon: UserCog,
-    color: "text-pc-primary",
     Comp: StaffListManagement,
+  },
+  {
+    key: "tasks",
+    label: "计划任务",
+    tone: "teal" as Tone,
+    Icon: Timer,
+    Comp: TaskScheduleManagement,
+  },
+  {
+    key: "settings",
+    label: "系统设置",
+    tone: "blue" as Tone,
+    Icon: Settings,
+    Comp: SettingsManagement,
   },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
 
+/** 这些面板保留实时连接或未保存草稿，切到其他 Tab 时只隐藏、不卸载 */
+const KEEP_ALIVE_TABS: ReadonlySet<TabKey> = new Set<TabKey>(["referee", "settings"]);
+
 const TAB_MAP = new Map(TABS.map((t) => [t.key, t]));
 
-/** 侧边栏分组（桌面静态侧栏与移动抽屉共用一份数据源，杜绝漏项） */
-const SIDEBAR_SECTIONS: { label?: string; items: TabKey[] }[] = [
-  { items: ["overview"] },
-  { items: ["mappool", "replays"] },
+/** 管理菜单的分组 */
+const MENU_SECTIONS: { label: string; items: TabKey[] }[] = [
+  { label: "总览", items: ["overview"] },
+  { label: "图池与回放", items: ["mappool", "replays"] },
   { label: "比赛管理", items: ["schedules", "matchups", "rooms", "referee", "streaming"] },
-  { items: ["users", "content", "stafflist", "tasks", "settings"] },
+  { label: "内容与系统", items: ["users", "content", "stafflist", "tasks", "settings"] },
 ];
 
 const STORAGE_KEY = "staff-dashboard-active-tab";
+const TOOL_STAMP = "stamp-button staff-tool-stamp";
 
-/** 打开侧滑管理菜单抽屉（全断点统一入口，仅图标） */
+/** 顶栏入口：打开管理菜单 */
 function StaffMenuButton() {
-  const { setMobileOpen } = useSidebar();
+  const { setMobileOpen, mobileOpen } = useSidebar();
   return (
     <button
       type="button"
       onClick={() => setMobileOpen(true)}
-      className="grid h-11 w-11 place-items-center rounded-xl text-(--pc-ink) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
+      className={cn(TOOL_STAMP, "staff-tool-stamp--rose")}
       aria-label="打开管理菜单"
       title="管理菜单"
+      aria-controls="staff-mobile-nav"
+      aria-expanded={mobileOpen}
     >
-      <Menu className="h-4 w-4 text-pc-primary" />
+      <Menu className="h-5 w-5" />
     </button>
   );
 }
 
-/** 侧栏卡片式入口（与首页移动端导航一致：图标在上、文字在下） */
-const STAFF_CARD_CLASS =
-  "h-auto min-h-20 flex-col items-start justify-start gap-2 overflow-visible rounded-2xl px-3 py-3 " +
-  "data-[active=false]:border-(--pc-border) data-[active=false]:bg-(--pc-paper) " +
-  "data-[active=false]:shadow-[2px_2px_0px_rgba(0,0,0,0.05)]";
-
-/** 侧栏菜单：双列卡片网格，选中后自动收起抽屉 */
-function StaffSidebarMenu({
+/** 管理菜单：分组目录 + 当前页标记 */
+function StaffDrawerContent({
   activeKey,
   onSelect,
 }: {
-  activeKey: string;
+  activeKey: TabKey;
   onSelect: (key: TabKey) => void;
 }) {
   const { setMobileOpen } = useSidebar();
+
   const pick = (key: TabKey) => {
     onSelect(key);
     setMobileOpen(false);
   };
+
   return (
-    <SidebarContent>
-      {SIDEBAR_SECTIONS.map((section, index) => (
-        <div key={section.label ?? index}>
-          {index > 0 && <SidebarSeparator />}
-          <SidebarGroup>
-            {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
-            <SidebarGroupContent>
-              {/* 双列卡片网格，替代竖排列表 */}
-              <SidebarMenu className="grid grid-cols-2 gap-2">
-                {section.items.map((key, i) => {
-                  const t = TAB_MAP.get(key)!;
-                  // 仅最后一组补位跨两列；前面分组的末项保持半宽
-                  const wide =
-                    index === SIDEBAR_SECTIONS.length - 1 &&
-                    i === section.items.length - 1 &&
-                    section.items.length % 2 === 1;
-                  return (
-                    <SidebarMenuItem key={key} className={wide ? "col-span-2" : undefined}>
-                      <SidebarMenuButton
-                        isActive={activeKey === key}
-                        onClick={() => pick(key)}
-                        className={STAFF_CARD_CLASS}
-                      >
-                        <t.Icon className={cn("h-5 w-5 shrink-0", activeKey !== key && t.color)} />
-                        <span className="text-sm">{t.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </div>
+    <SidebarContent className="staff-drawer-content">
+      {MENU_SECTIONS.map((section) => (
+        <section key={section.label} className="staff-album-group">
+          <div className="staff-album-group__label">{section.label}</div>
+          {section.items.map((key) => {
+            const t = TAB_MAP.get(key)!;
+            const active = activeKey === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => pick(key)}
+                aria-current={active ? "page" : undefined}
+                className={cn("staff-album-row", `staff-tone-${t.tone}`, active && "is-active")}
+              >
+                <span
+                  className={cn("stamp-button staff-menu-stamp", `staff-tone-${t.tone}`)}
+                  aria-hidden
+                >
+                  <t.Icon className="staff-menu-stamp__icon" />
+                </span>
+                <span className="staff-album-row__label">{t.label}</span>
+                <span className="staff-album-row__mark" aria-hidden>
+                  {active ? "★" : "→"}
+                </span>
+              </button>
+            );
+          })}
+        </section>
       ))}
     </SidebarContent>
   );
@@ -233,11 +235,32 @@ export default function StaffDashboardPage() {
   const isAdmin = !!permissions?.isadmin && !!user;
 
   const [activeTab, setActiveTab] = useStoredState<string>(STORAGE_KEY, "overview", {
-    storage: localStorage,
+    storage: safeLocalStorage,
   });
-  const selectTab = (key: TabKey) => setActiveTab(key);
-
   const active = TABS.find((t) => t.key === activeTab) ?? TABS[0];
+  const selectTab = (key: TabKey) => setActiveTab(key);
+  const [mountedKeepAlive, setMountedKeepAlive] = useState<Set<TabKey>>(
+    () => new Set<TabKey>(KEEP_ALIVE_TABS.has(active.key) ? [active.key] : []),
+  );
+
+  useEffect(() => {
+    if (!KEEP_ALIVE_TABS.has(active.key)) return;
+    setMountedKeepAlive((prev) => {
+      if (prev.has(active.key)) return prev;
+      const next = new Set(prev);
+      next.add(active.key);
+      return next;
+    });
+  }, [active.key]);
+
+  // 裁判 OAuth 回跳固定落在 /staff-dashboard?ref_bound=1 / ref_error=...，
+  // 回到后台后自动切到裁判控制台，由裁判页统一提示并清理查询参数。
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("ref_bound") || params.has("ref_error")) {
+      setActiveTab("referee");
+    }
+  }, [setActiveTab]);
 
   if (loading) {
     return (
@@ -254,10 +277,7 @@ export default function StaffDashboardPage() {
           <EmptyState
             title="没有访问权限"
             action={
-              <Button
-                asChild
-                className="rounded-xl bg-pc-teal px-5 py-2.5 text-sm font-bold text-pc-cream shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-              >
+              <Button asChild variant="teal" className="px-5">
                 <Link to="/player-info">返回个人信息页</Link>
               </Button>
             }
@@ -268,41 +288,69 @@ export default function StaffDashboardPage() {
   }
 
   const ActiveComp = active.Comp;
+  const activeIsKeepAlive = KEEP_ALIVE_TABS.has(active.key);
+  const persistentKeys = activeIsKeepAlive
+    ? new Set<TabKey>([...mountedKeepAlive, active.key])
+    : mountedKeepAlive;
 
   return (
-    <SidebarProvider className="bg-(--pc-paper)">
-      {/* 侧边栏：全断点统一为侧滑抽屉（含全部 13 个 Tab），内容区始终全宽 */}
-      <Sidebar side="left" variant="sheet" hideCloseButton>
-        {/* 标题（避让抽屉右上角关闭按钮） */}
-        <SidebarHeader className="pr-14">
-          <span className="font-display block text-lg leading-tight font-black text-(--pc-ink)">
-            管理后台
-          </span>
+    <SidebarProvider className="staff-shell">
+      <Sidebar side="left" variant="sheet" sheetId="staff-mobile-nav">
+        <SidebarHeader className="staff-drawer-head">
+          <div className="staff-drawer-head__row">
+            <h2 className="staff-drawer-head__title">管理菜单</h2>
+          </div>
+          <div className="staff-drawer-head__meta">AstarCup 管理后台</div>
         </SidebarHeader>
-
-        <StaffSidebarMenu activeKey={active.key} onSelect={selectTab} />
+        <StaffDrawerContent activeKey={active.key} onSelect={selectTab} />
       </Sidebar>
 
       <SidebarInset>
-        <div className="w-full px-4 pt-6 pb-16 lg:px-8">
-          {/* 顶栏：左=管理菜单，右=返回首页 + 亮暗切换；全部无边框图标按钮，统一尺寸 */}
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <StaffMenuButton />
-            <div className="flex items-center gap-1">
+        <div className="staff-stage">
+          <header className="staff-masthead">
+            <div className="staff-masthead__brand">
+              <StaffMenuButton />
+              <div className="staff-masthead__copy">
+                <div className="staff-masthead__eyebrow">AstarCup</div>
+                <h1 className="staff-masthead__title">管理后台</h1>
+              </div>
+            </div>
+
+            <div className="staff-masthead__tools">
               <Link
                 to="/"
                 aria-label="返回首页"
                 title="返回首页"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-(--pc-slate) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-pc-primary"
+                className={cn(TOOL_STAMP, "staff-tool-stamp--paper")}
               >
                 <House className="h-5 w-5" />
               </Link>
-              <ThemeToggle borderless />
+              <ThemeToggle className={cn(TOOL_STAMP, "staff-tool-stamp--yellow")} />
             </div>
-          </div>
+          </header>
 
-          <div key={activeTab}>
-            <ActiveComp />
+          <div className="staff-workbench">
+            {Array.from(persistentKeys).map((key) => {
+              const tab = TAB_MAP.get(key);
+              if (!tab) return null;
+              const Comp = tab.Comp;
+              const visible = active.key === key;
+              return (
+                <div
+                  key={key}
+                  className={cn("staff-tab-panel", !visible && "hidden")}
+                  aria-hidden={!visible}
+                  inert={!visible}
+                >
+                  <Comp />
+                </div>
+              );
+            })}
+            {!activeIsKeepAlive && (
+              <div key={active.key} className="staff-tab-panel">
+                <ActiveComp />
+              </div>
+            )}
           </div>
         </div>
       </SidebarInset>

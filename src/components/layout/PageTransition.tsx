@@ -3,6 +3,7 @@ import { useLocation, useOutlet } from "react-router-dom";
 import { gsap } from "gsap";
 import Logo from "@/components/layout/Logo";
 import { pageTitle } from "@/lib/nav";
+import { LoadingBlock } from "@/components/paper/feedback";
 
 /** 页面内容真正切换上屏的那一刻派发（ScrollToTop 等在此时才滚动，避免旧页面提前跳动） */
 export const PAGE_SWAP_EVENT = "astarcup:page-swap";
@@ -391,7 +392,15 @@ export default function PageTransition() {
 
   return (
     <>
-      <Suspense fallback={null}>{displayed.node}</Suspense>
+      <Suspense
+        fallback={
+          <div className="grid min-h-[60vh] place-items-center">
+            <LoadingBlock label="加载中…" />
+          </div>
+        }
+      >
+        {displayed.node}
+      </Suspense>
       {booting && (
         <div className="boot-loading paper-texture">
           <div className="boot-loading__panel">

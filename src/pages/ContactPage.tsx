@@ -26,13 +26,13 @@ export default function ContactPage() {
 
   return (
     <div>
-      <PageHeader title="联系我们" />
+      <PageHeader title="联系我们" tag="STAFF / 成员" accent="var(--pc-teal)" />
       <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
         {loading && <LoadingBlock label="加载成员…" />}
         {error && !loading && <ErrorBlock message={error} onRetry={() => void refetch()} />}
         {!loading && !error && staff.length === 0 && <EmptyState label="暂无成员" />}
         {!loading && !error && staff.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {staff.map((member) => {
               const name = member.name || member.osuId;
               const chips = member.category.split(/\s+/).filter(Boolean);
@@ -42,7 +42,7 @@ export default function ContactPage() {
                   href={site.urls.osuUser(member.osuId)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group block h-full"
+                  className="reveal-on-scroll group block h-full"
                 >
                   {/* 与选手报名卡片共用封面横幅 + 悬挂头像 + 名字/副标题布局 */}
                   <ProfileCard
@@ -57,7 +57,7 @@ export default function ContactPage() {
                         ? chips.map((chip) => (
                             <span
                               key={chip}
-                              className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"
+                              className="inline-flex items-center gap-1 rounded-[4px_4px_10px_4px] border-2 border-(--pc-border) bg-(--pc-white)/95 px-2 py-0.5 text-[11px] leading-none font-black text-(--pc-ink) shadow-[2px_2px_0_rgba(0,0,0,0.14)]"
                             >
                               {chip}
                             </span>
@@ -71,8 +71,19 @@ export default function ContactPage() {
           </div>
         )}
 
-        <Card className="mt-10 flex flex-col items-center p-6 text-center sm:mt-12 sm:p-10">
-          <h2 className="text-2xl font-bold text-(--pc-ink)">想加入 Staff？</h2>
+        <Card className="relative mt-10 overflow-hidden p-6 text-center sm:mt-12 sm:p-10">
+          <span
+            aria-hidden
+            className="absolute -top-10 -right-8 h-32 w-32 rotate-12 rounded-[12px_12px_36px_12px] bg-pc-yellow/30"
+          />
+          <span
+            aria-hidden
+            className="absolute -bottom-12 -left-8 h-28 w-28 -rotate-12 rounded-full bg-pc-teal/20"
+          />
+          <span className="paper-kicker relative mb-3">JOIN US</span>
+          <h2 className="relative text-2xl font-black text-(--pc-ink) md:text-3xl">
+            想加入 Staff？
+          </h2>
           <Button asChild variant="primary" size="lg" className="mt-6">
             <a href={site.contact.qqGroup} target="_blank" rel="noopener noreferrer">
               加入招募群

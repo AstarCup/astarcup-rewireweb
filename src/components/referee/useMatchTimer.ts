@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStoredState } from "@/hooks/useStoredState";
+import { safeSessionStorage } from "@/lib/storage";
 
 /** 播报节点（与 apl-ref index.js 的 informTimes 一致） */
 const ANNOUNCE_AT = [30, 15, 10, 5];
@@ -46,7 +47,7 @@ export function useMatchTimer(
   sendRef.current = send;
 
   const [savedTimer, setSavedTimer] = useStoredState<SavedTimer | null>(TIMER_KEY, null, {
-    storage: typeof window === "undefined" ? undefined : sessionStorage,
+    storage: safeSessionStorage,
     json: true,
   });
   const [total, setTotal] = useState<number | null>(null);

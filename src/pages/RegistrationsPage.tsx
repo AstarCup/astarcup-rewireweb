@@ -26,12 +26,13 @@ import SeasonBadge from "@/components/SeasonBadge";
 import EmojiPicker from "@/components/emoji/EmojiPicker";
 import { useAsync, useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
-import { EmptyState } from "@/components/paper/paper";
+import { EmptyState, PageHeader } from "@/components/paper/paper";
+import ClanBadge from "@/components/shared/ClanBadge";
 import { toast } from "@/hooks/use-toast";
 import { copyText } from "@/lib/notify";
 import { api } from "@/lib/api";
 import { EMOJI_MAP } from "@/lib/emoji-data";
-import { cn, fmtInt, fmtRank } from "@/lib/utils";
+import { cn, fmtInt, fmtRank, splitPlayerName } from "@/lib/utils";
 import { useApp } from "@/lib/app-context";
 import { site } from "@/lib/site";
 import { seasonOptions as buildSeasonOptions } from "@/lib/types";
@@ -42,7 +43,7 @@ type FilterKey = "all" | "approved" | "registered";
 
 const TABS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "全部" },
-  { key: "approved", label: "已审核" },
+  { key: "approved", label: "已通过" },
   { key: "registered", label: "待审核" },
 ];
 
@@ -86,14 +87,6 @@ function rosterLook(osuId: string) {
   };
 }
 
-/** 拆出开头的战队前缀（如 [SHK]）；只有后面确实还有名字时才拆 */
-function splitPlayerName(username: string) {
-  const match = username.match(/^\[([^\]]+)\]\s*(.+)$/);
-  const name = match?.[2].trim();
-  if (!match || !name) return { name: username, tag: null };
-  return { name, tag: match[1] };
-}
-
 /** PP 数字：小数位缩小，整数位保持视觉重量 */
 function PpNumber({ value, className }: { value: number | null | undefined; className?: string }) {
   const [whole, fraction] = fmtInt(value).split(".");
@@ -101,21 +94,6 @@ function PpNumber({ value, className }: { value: number | null | undefined; clas
     <span className={cn("tabular-nums", className)}>
       {whole}
       {fraction && <span className="text-[0.6em] tracking-[-0.02em]">.{fraction}</span>}
-    </span>
-  );
-}
-
-/** 名字上方的战队小标签：绝对定位使用，不占名字行高度 */
-function ClanBadge({ tag, className }: { tag: string; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 border-(--pc-border) bg-(--pc-white) px-2 py-0.5 text-[10px] font-black uppercase leading-none tracking-[0.12em] text-(--pc-ink) shadow-[2px_2px_0_rgba(0,0,0,0.14)]",
-        className,
-      )}
-    >
-      <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-[var(--roster-accent)]" />
-      {tag}
     </span>
   );
 }
@@ -295,7 +273,7 @@ function PlayerCard({
               <div className="px-3 pt-3">
                 <div
                   className={cn(
-                    "roster-card__cover-fallback relative overflow-hidden rounded-[18px] border-2 border-(--pc-border)",
+                    "roster-card__cover-fallback relative overflow-hidden rounded-[8px_8px_18px_8px] border-2 border-(--pc-border)",
                     coverHeight,
                   )}
                 >
@@ -343,6 +321,7 @@ function PlayerCard({
                   {tag && (
                     <ClanBadge
                       tag={tag}
+                      accent={accent}
                       className="absolute bottom-full left-0 z-10 mb-1 -rotate-2"
                     />
                   )}
@@ -375,7 +354,7 @@ function PlayerCard({
                     <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
                       <span
                         aria-hidden
-                        className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]"
+                        className="h-2 w-2 rounded-[1px_1px_2px_1px] bg-[var(--roster-accent)]"
                       />
                       PP
                     </p>
@@ -533,9 +512,9 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
         <div className="relative">
           <span
             aria-hidden
-            className="absolute inset-0 translate-x-2 translate-y-2 rotate-[0.8deg] rounded-[24px] bg-[var(--roster-accent)] opacity-80"
+            className="absolute inset-0 translate-x-2 translate-y-2 rotate-[0.8deg] rounded-[10px_10px_24px_10px] bg-[var(--roster-accent)] opacity-80"
           />
-          <div className="roster-card__cover-fallback relative h-36 overflow-hidden rounded-[22px] border-2 border-(--pc-border) md:h-52">
+          <div className="roster-card__cover-fallback relative h-36 overflow-hidden rounded-[8px_8px_22px_8px] border-2 border-(--pc-border) md:h-52">
             {cover && (
               <img
                 src={cover}
@@ -576,6 +555,7 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
             {tag && (
               <ClanBadge
                 tag={tag}
+                accent={look.accent}
                 className="absolute bottom-full left-0 z-10 mb-1 -rotate-2 md:text-[11px]"
               />
             )}
@@ -607,15 +587,15 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
             <div className="relative">
               <span
                 aria-hidden
-                className="absolute inset-0 translate-x-1.5 translate-y-1.5 rotate-[0.5deg] rounded-[24px_10px_24px_10px] bg-[var(--roster-accent)] opacity-80"
+                className="absolute inset-0 translate-x-1.5 translate-y-1.5 rotate-[0.5deg] rounded-[10px_10px_24px_10px] bg-[var(--roster-accent)] opacity-80"
               />
-              <div className="relative overflow-hidden rounded-[24px_10px_24px_10px] border-2 border-(--pc-border) bg-(--pc-white) p-4 md:p-5">
+              <div className="relative overflow-hidden rounded-[10px_10px_24px_10px] border-2 border-(--pc-border) bg-(--pc-white) p-4 md:p-5">
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 lg:grid-cols-[1.25fr_1fr_1fr]">
                   <div className="col-span-2 min-w-0 lg:col-span-1 lg:border-r lg:border-dashed lg:border-(--pc-border) lg:pr-4">
                     <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
                       <span
                         aria-hidden
-                        className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]"
+                        className="h-2 w-2 rounded-[1px_1px_2px_1px] bg-[var(--roster-accent)]"
                       />
                       PP
                     </p>
@@ -669,7 +649,7 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
             </div>
 
             {/* 参赛赛季与 g0v0 绑定 */}
-            <div className="rounded-[20px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
+            <div className="rounded-[8px_8px_20px_8px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
                 参加过的赛季
               </p>
@@ -700,12 +680,15 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
           </div>
 
           <aside className="md:self-start">
-            <div className="rounded-[12px_28px_12px_28px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
+            <div className="rounded-[12px_12px_28px_12px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[3px_3px_0_rgba(0,0,0,0.05)]">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[10px] font-black uppercase tracking-[0.18em] text-(--pc-faint)">
                   能力雷达
                 </p>
-                <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[var(--roster-accent)]" />
+                <span
+                  aria-hidden
+                  className="h-2 w-2 rounded-[1px_1px_2px_1px] bg-[var(--roster-accent)]"
+                />
               </div>
               <div className="mt-1 flex justify-center">
                 <RadarChart skills={radarSkills(player)} size={260} />
@@ -719,7 +702,7 @@ function PlayerDossier({ player, settings }: { player: SessionUser; settings: Se
 }
 
 export default function RegistrationsPage() {
-  const { settings, user, permissions } = useApp();
+  const { settings, settingsLoaded, user, permissions } = useApp();
   const isAdmin = !!permissions?.isadmin;
   const seasonOptions = buildSeasonOptions(settings);
   const { data, loading, error, run } = useAsync<SessionUser[]>();
@@ -796,28 +779,24 @@ export default function RegistrationsPage() {
 
   const currentSeason = settings?.current_season;
 
-  // 默认取当前赛季；仅当用户尚未选择时填充，选择「全部」("") 后不再覆盖
+  // 默认取当前赛季；仅当用户尚未选择时填充，选择「全部」("") 后不再覆盖。
+  // settings 请求失败时也要结束 loading 并回退到「全部」，不能永远等 settings。
   useEffect(() => {
-    if (!settings) return;
+    if (!settingsLoaded) return;
     setSeason((s) => (s === undefined ? (currentSeason ?? "") : s));
-  }, [settings, currentSeason]);
+  }, [settingsLoaded, currentSeason]);
 
   // 已结束赛季：隐藏状态筛选，展示所有参加过该赛季的玩家（不检查报名状态）
   const isFinished = !!season && settings?.seasons?.[season]?.status === "finished";
 
-  const loadedRef = useRef<boolean | null>(null);
-  // 仅在成功后置位缓存标记，保证失败/重试后不会跳过拉取
   const loadUsers = useCallback(
-    (all: boolean) =>
-      run(() => api.get<SessionUser[]>(usersUrl(all))).then((res) => {
-        if (res.ok) loadedRef.current = all;
-        return res;
-      }),
+    (all: boolean) => run(() => api.get<SessionUser[]>(usersUrl(all))),
     [run],
   );
   useEffect(() => {
     if (season === undefined) return;
-    if (loadedRef.current === isFinished) return;
+    // 每次赛季/模式切换都发起请求；useAsync 的 requestId 会丢弃过期的响应，
+    // 否则「快速切到已结束赛季再切回」时，在途的全量请求会覆盖当前赛季数据。
     void loadUsers(isFinished);
   }, [season, isFinished, loadUsers]);
 
@@ -849,27 +828,35 @@ export default function RegistrationsPage() {
 
   return (
     <div className="bg-(--pc-paper)">
+      <PageHeader title="参赛选手" tag="PLAYERS / 选手" accent="var(--pc-teal)" />
       <div className="mx-auto w-full max-w-[1800px] px-4 py-10 md:px-8">
-        <div className="mb-8 flex flex-wrap items-center gap-2">
-          {/* 报名状态筛选：teal 选中态 + 每个 tab 内嵌计数，与 FilterTabs 的 primary/outline 样式不同，保留原按钮 */}
-          {TABS.map((t) => (
-            <Button
-              key={t.key}
-              variant={filter === t.key ? "teal" : "outline"}
-              size="sm"
-              onClick={() => setFilter(t.key)}
-            >
-              {t.label}
-              <span
-                className={cn(
-                  "rounded-full px-1.5 text-xs",
-                  filter === t.key ? "bg-(--pc-paper)/25" : "bg-(--pc-paper) text-(--pc-slate)",
-                )}
+        <div className="paper-toolbar mb-8 flex flex-wrap items-center gap-2 p-2.5">
+          {/* 报名状态筛选：每张纸签内嵌对应状态的选手数量 */}
+          {isFinished ? (
+            <span className="px-1 text-xs text-(--pc-faint)">已结束赛季 · 展示全部参赛选手</span>
+          ) : (
+            TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={filter === t.key}
+                className="paper-tab"
+                onClick={() => setFilter(t.key)}
               >
-                {countFor(t.key)}
-              </span>
-            </Button>
-          ))}
+                {t.label}
+                <span
+                  className={cn(
+                    "rounded-[3px_3px_8px_3px] px-1.5 text-[11px] leading-4",
+                    filter === t.key
+                      ? "bg-white/20 text-pc-cream"
+                      : "bg-(--pc-paper) text-(--pc-slate)",
+                  )}
+                >
+                  {countFor(t.key)}
+                </span>
+              </button>
+            ))
+          )}
           <div className="ml-auto flex items-center gap-2 max-md:ml-0 max-md:w-full max-md:justify-between">
             <Label className="text-xs text-(--pc-faint)">赛季</Label>
             <Select value={season ?? ""} onValueChange={setSeason}>
@@ -891,12 +878,22 @@ export default function RegistrationsPage() {
         {loadingPlayers && <LoadingBlock label="正在加载参赛选手…" />}
         {error && <ErrorBlock message={error} onRetry={() => void loadUsers(isFinished)} />}
 
-        {!loadingPlayers && !error && visible.length === 0 && <EmptyState label="暂无玩家报名" />}
+        {!loadingPlayers && !error && visible.length === 0 && (
+          <EmptyState
+            label={
+              isFinished
+                ? "该赛季暂无参赛选手"
+                : bySeason.length > 0
+                  ? "当前筛选下暂无选手"
+                  : "暂无玩家报名"
+            }
+          />
+        )}
 
         {!loadingPlayers && !error && visible.length > 0 && (
           <div className="roster-masonry">
             {visible.map((p) => (
-              <div key={p.osuId} className="mb-6 break-inside-avoid">
+              <div key={p.osuId} className="reveal-on-scroll mb-6 break-inside-avoid">
                 <PlayerCard
                   player={p}
                   settings={settings}
@@ -917,7 +914,7 @@ export default function RegistrationsPage() {
         <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
           {selected && (
             <DialogContent
-              className="max-h-[88dvh] max-w-5xl overflow-y-auto p-0 md:rounded-[30px_14px_30px_14px]"
+              className="max-h-[88dvh] max-w-5xl overflow-y-auto p-0 md:rounded-[14px_14px_30px_14px]"
               closeClassName="rounded-full border-2 border-(--pc-border) bg-(--pc-white) p-2 opacity-100 shadow-[2px_2px_0px_rgba(0,0,0,0.12)] hover:-translate-y-0.5"
             >
               <PlayerDossier player={selected} settings={settings} />

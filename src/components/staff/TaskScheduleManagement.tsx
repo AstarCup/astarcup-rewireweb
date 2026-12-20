@@ -48,11 +48,12 @@ const taskKey = (t: ScheduledTask) => t.name;
 /** 计划任务管理：配置调度器任务的启停、节奏与参数 */
 export default function TaskScheduleManagement() {
   const [tasks, setTasks] = useState<ScheduledTask[]>([]);
-  const { drafts, updateDraft: updateDraftRow, resetDrafts } = useInlineEditRows(
-    tasks,
-    taskKey,
-    toDraft,
-  );
+  const {
+    drafts,
+    updateDraft: updateDraftRow,
+    reloadDrafts,
+    markClean,
+  } = useInlineEditRows(tasks, taskKey, toDraft);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState<string | null>(null);
@@ -63,13 +64,13 @@ export default function TaskScheduleManagement() {
     const res = await api.get<{ tasks: ScheduledTask[] }>("/api/admin/scheduled-tasks");
     if (res.ok) {
       setTasks(res.data.tasks);
-      resetDrafts(res.data.tasks);
+      reloadDrafts(res.data.tasks);
       setError(null);
     } else {
       setError(res.error.message);
     }
     setLoading(false);
-  }, [resetDrafts]);
+  }, [reloadDrafts]);
 
   useEffect(() => {
     void load();
@@ -77,6 +78,7 @@ export default function TaskScheduleManagement() {
 
   const save = async (t: ScheduledTask) => {
     const d = drafts[t.name];
+    if (!d) return;
     setSavingName(t.name);
     const res = await api.patch(`/api/admin/scheduled-tasks/${t.name}`, {
       enabled: d.enabled,
@@ -89,6 +91,7 @@ export default function TaskScheduleManagement() {
     setSavingName(null);
     if (res.ok) {
       toast({ title: "已保存" });
+      markClean(t.name, d);
       await load();
     } else {
       toast({ variant: "destructive", title: "保存失败", description: res.error.message });
@@ -107,7 +110,7 @@ export default function TaskScheduleManagement() {
     }
   };
 
-  if (loading) return <LoadingBlock label="加载计划任务…" />;
+  if (loading && tasks.length === 0) return <LoadingBlock label="加载计划任务…" />;
   if (error) return <ErrorBlock message={error} onRetry={() => void load()} />;
 
   return (
@@ -132,90 +135,90 @@ export default function TaskScheduleManagement() {
           { label: "操作", className: "text-right" },
         ]}
       >
-          {tasks.map((t) => {
-            const d = drafts[t.name];
-            if (!d) return null;
-            const hasStale = t.params.stale_hours !== undefined;
-            return (
-              <tr key={t.name} className="border-b border-(--pc-border) last:border-b-0">
-                <Td>
-                  <div className="font-bold text-(--pc-ink)">{t.title || t.name}</div>
-                  <div className="text-xs text-(--pc-faint)">{t.name}</div>
-                </Td>
-                <Td>
-                  <Switch
-                    checked={d.enabled}
-                    onCheckedChange={(v) => updateDraftRow(t.name, { enabled: v })}
-                  />
-                </Td>
-                <Td>
-                  <Input
-                    value={d.startTime}
-                    onChange={(e) => updateDraftRow(t.name, { startTime: e.target.value })}
-                    className="w-20"
-                    placeholder="00:00"
-                  />
-                </Td>
-                <Td>
+        {tasks.map((t) => {
+          const d = drafts[t.name];
+          if (!d) return null;
+          const hasStale = t.params.stale_hours !== undefined;
+          return (
+            <tr key={t.name} className="border-b border-(--pc-border) last:border-b-0">
+              <Td>
+                <div className="font-bold text-(--pc-ink)">{t.title || t.name}</div>
+                <div className="text-xs text-(--pc-faint)">{t.name}</div>
+              </Td>
+              <Td>
+                <Switch
+                  checked={d.enabled}
+                  onCheckedChange={(v) => updateDraftRow(t.name, { enabled: v })}
+                />
+              </Td>
+              <Td>
+                <Input
+                  value={d.startTime}
+                  onChange={(e) => updateDraftRow(t.name, { startTime: e.target.value })}
+                  className="w-20"
+                  placeholder="00:00"
+                />
+              </Td>
+              <Td>
+                <Input
+                  type="number"
+                  min={1}
+                  value={d.intervalSecs}
+                  onChange={(e) => updateDraftRow(t.name, { intervalSecs: Number(e.target.value) })}
+                  className="w-24"
+                />
+              </Td>
+              <Td>
+                <Input
+                  type="number"
+                  min={1}
+                  value={d.runAmount}
+                  onChange={(e) => updateDraftRow(t.name, { runAmount: Number(e.target.value) })}
+                  className="w-20"
+                />
+              </Td>
+              <Td>
+                {hasStale ? (
                   <Input
                     type="number"
                     min={1}
-                    value={d.intervalSecs}
-                    onChange={(e) => updateDraftRow(t.name, { intervalSecs: Number(e.target.value) })}
+                    value={d.staleHours}
+                    onChange={(e) => updateDraftRow(t.name, { staleHours: Number(e.target.value) })}
                     className="w-24"
                   />
-                </Td>
-                <Td>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={d.runAmount}
-                    onChange={(e) => updateDraftRow(t.name, { runAmount: Number(e.target.value) })}
-                    className="w-20"
-                  />
-                </Td>
-                <Td>
-                  {hasStale ? (
-                    <Input
-                      type="number"
-                      min={1}
-                      value={d.staleHours}
-                      onChange={(e) => updateDraftRow(t.name, { staleHours: Number(e.target.value) })}
-                      className="w-24"
-                    />
-                  ) : (
-                    <span className="text-xs text-(--pc-faint)">—</span>
-                  )}
-                </Td>
-                <Td>
-                  <div className="text-xs">
-                    {t.lastRunAt ? formatDateTime(t.lastRunAt) : "未执行"}
-                  </div>
-                  <div className="text-xs text-(--pc-faint)">{t.lastRunNote}</div>
-                </Td>
-                <Td className="text-right">
-                  <div className="flex justify-end gap-2">
-                    <BusyButton
-                      size="sm"
-                      loading={runningName === t.name}
-                      icon={<Play className="h-3.5 w-3.5" />}
-                      onClick={() => void runNow(t)}
-                    >
-                      立即执行
-                    </BusyButton>
-                    <BusyButton
-                      size="sm"
-                      variant="teal"
-                      loading={savingName === t.name}
-                      onClick={() => void save(t)}
-                    >
-                      保存
-                    </BusyButton>
-                  </div>
-                </Td>
-              </tr>
-            );
-          })}
+                ) : (
+                  <span className="text-xs text-(--pc-faint)">—</span>
+                )}
+              </Td>
+              <Td>
+                <div className="text-xs">
+                  {t.lastRunAt ? formatDateTime(t.lastRunAt) : "未执行"}
+                </div>
+                <div className="text-xs text-(--pc-faint)">{t.lastRunNote}</div>
+              </Td>
+              <Td className="text-right">
+                <div className="flex justify-end gap-2">
+                  <BusyButton
+                    size="sm"
+                    loading={runningName === t.name}
+                    icon={<Play className="h-3.5 w-3.5" />}
+                    onClick={() => void runNow(t)}
+                  >
+                    立即执行
+                  </BusyButton>
+                  <BusyButton
+                    size="sm"
+                    variant="teal"
+                    loading={savingName === t.name}
+                    onClick={() => void save(t)}
+                  >
+                    保存
+                  </BusyButton>
+                </div>
+              </Td>
+            </tr>
+          );
+        })}
       </InlineEditTable>
     </div>
   );

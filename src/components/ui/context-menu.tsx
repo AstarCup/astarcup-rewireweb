@@ -14,8 +14,9 @@ const ContextMenuContent = React.forwardRef<
   <ContextMenuPrimitive.Portal>
     <ContextMenuPrimitive.Content
       ref={ref}
+      data-slot="context-menu-content"
       className={cn(
-        "z-50 min-w-[10rem] overflow-hidden rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-1 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)]",
+        "paper-pop-in z-50 min-w-[10rem] overflow-hidden rounded-[7px_7px_18px_7px] border-2 border-(--pc-border) bg-(--pc-white) p-1 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)]",
         className,
       )}
       {...props}
@@ -44,11 +45,7 @@ const ContextMenuSeparator = React.forwardRef<
   React.ElementRef<typeof ContextMenuPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Separator>
 >(({ className, ...props }, ref) => (
-  <ContextMenuPrimitive.Separator
-    ref={ref}
-    className={menuSeparatorClass(className)}
-    {...props}
-  />
+  <ContextMenuPrimitive.Separator ref={ref} className={menuSeparatorClass(className)} {...props} />
 ));
 ContextMenuSeparator.displayName = ContextMenuPrimitive.Separator.displayName;
 

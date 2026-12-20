@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { useApp } from "@/lib/app-context";
 import { api, qs } from "@/lib/api";
@@ -29,33 +29,54 @@ export function CommentDialog({
   open,
   onOpenChange,
   map,
+  onCommentsChange,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   map: MapSelection | null;
+  /** 评论增删或首次拉取成功后回传给父组件，保持卡片/预览中的评论同步 */
+  onCommentsChange?: (mapId: number, comments: MapComment[]) => void;
 }) {
   const [comments, setComments] = useState<MapComment[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [postBusy, setPostBusy] = useState(false);
   const [delBusy, setDelBusy] = useState<number | null>(null);
+  const requestSeqRef = useRef(0);
+  const onCommentsChangeRef = useRef(onCommentsChange);
+  onCommentsChangeRef.current = onCommentsChange;
 
+  const fetchComments = useCallback(async (mapId: number, silent = false) => {
+    const seq = ++requestSeqRef.current;
+    if (!silent) setLoading(true);
+    setLoadError(null);
+    const res = await api.get<Record<string, MapComment[]>>(
+      "/api/map-selections/comments" + qs({ mapSelectionIds: String(mapId) }),
+    );
+    if (seq !== requestSeqRef.current) return;
+    setLoading(false);
+    if (!res.ok) {
+      setLoadError(res.error.message);
+      return;
+    }
+    const list = Object.values(res.data).flat();
+    setComments(list);
+    onCommentsChangeRef.current?.(mapId, list);
+  }, []);
+
+  const mapId = map?.id;
   useEffect(() => {
-    if (!open || !map) return;
-    setLoading(true);
-    void api
-      .get<Record<string, MapComment[]>>(
-        "/api/map-selections/comments" + qs({ mapSelectionIds: String(map.id) }),
-      )
-      .then((res) => {
-        setLoading(false);
-        if (res.ok) {
-          setComments(Object.values(res.data).flat());
-        } else {
-          setComments([]);
-        }
-      });
-  }, [open, map]);
+    if (!open || mapId == null) return;
+    setComments([]);
+    setLoadError(null);
+    setText("");
+    void fetchComments(mapId);
+    return () => {
+      // 关闭或切换到另一张图后，旧请求的结果不再允许覆盖当前内容
+      requestSeqRef.current += 1;
+    };
+  }, [open, mapId, fetchComments]);
 
   const add = async () => {
     if (!map || !text.trim()) return;
@@ -67,12 +88,9 @@ export function CommentDialog({
     if (res.ok) {
       setText("");
       toast({ title: "评论已添加" });
-      const c = await api.get<MapComment[]>(
-        "/api/map-selections/comments" + qs({ mapSelectionIds: String(map.id) }),
-      );
-      if (c.ok) setComments(Object.values(c.data).flat());
+      await fetchComments(map.id, true);
     } else {
-      toast({ variant: "destructive", title: "评论失败" });
+      toast({ variant: "destructive", title: "评论失败", description: res.error.message });
     }
   };
 
@@ -81,10 +99,12 @@ export function CommentDialog({
     const res = await api.delete(`/api/map-selections/comments/${id}`);
     setDelBusy(null);
     if (res.ok) {
-      setComments((cs) => cs.filter((c) => c.id !== id));
+      const next = comments.filter((c) => c.id !== id);
+      setComments(next);
+      if (map) onCommentsChangeRef.current?.(map.id, next);
       toast({ title: "评论已删除" });
     } else {
-      toast({ variant: "destructive", title: "删除评论失败" });
+      toast({ variant: "destructive", title: "删除评论失败", description: res.error.message });
     }
   };
 
@@ -98,6 +118,17 @@ export function CommentDialog({
         <div className="space-y-3">
           {loading ? (
             <p className="py-4 text-center text-xs text-(--pc-faint)">加载评论中…</p>
+          ) : loadError && comments.length === 0 ? (
+            <p className="py-4 text-center text-xs text-pc-primary">
+              加载评论失败：{loadError}
+              <button
+                type="button"
+                onClick={() => map && void fetchComments(map.id)}
+                className="ml-2 font-bold underline underline-offset-2"
+              >
+                重试
+              </button>
+            </p>
           ) : comments.length === 0 ? (
             <p className="py-4 text-center text-xs text-(--pc-faint)">暂无评论。</p>
           ) : (

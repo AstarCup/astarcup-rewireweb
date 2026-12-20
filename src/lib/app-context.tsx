@@ -16,6 +16,8 @@ interface AppContextValue {
   loading: boolean;
   /** Re-fetch session & permissions. Returns true if a user is logged in. */
   refresh: () => Promise<boolean>;
+  /** Re-fetch site settings so route-wide derived state stays in sync after admin edits. */
+  refreshSettings: () => Promise<boolean>;
   settings: Settings | null;
   /** 站点设置的请求是否已结束（无论成功失败），用于避免永久 loading。 */
   settingsLoaded: boolean;
@@ -45,7 +47,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshSettings = useCallback(async () => {
     const res = await api.get<Settings>("/api/settings");
-    if (res.ok) setSettings(res.data);
+    if (res.ok) {
+      setSettings(res.data);
+      return true;
+    }
+    return false;
   }, []);
 
   useEffect(() => {
@@ -60,8 +66,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, permissions, loading, refresh, settings, settingsLoaded, logout }),
-    [user, permissions, loading, refresh, settings, settingsLoaded, logout],
+    () => ({
+      user,
+      permissions,
+      loading,
+      refresh,
+      refreshSettings,
+      settings,
+      settingsLoaded,
+      logout,
+    }),
+    [user, permissions, loading, refresh, refreshSettings, settings, settingsLoaded, logout],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

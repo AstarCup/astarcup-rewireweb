@@ -12,7 +12,13 @@ const themeStorage = (() => {
   }
 })();
 
-export default function ThemeToggle({ borderless = false }: { borderless?: boolean }) {
+export default function ThemeToggle({
+  borderless = false,
+  className,
+}: {
+  borderless?: boolean;
+  className?: string;
+}) {
   // index.html 在首帧前已按 localStorage 的 "theme" 设置 html.dark：
   // 以 DOM 类作为初始值可保持原行为，持久化仍使用同一个 key 与 "dark"/"light" 取值。
   const [theme, setTheme] = useStoredState<"light" | "dark">(
@@ -32,13 +38,16 @@ export default function ThemeToggle({ borderless = false }: { borderless?: boole
 
   return (
     <button
+      type="button"
       onClick={() => setTheme(dark ? "light" : "dark")}
-      aria-label="切换深色模式"
+      aria-label={dark ? "切换到浅色模式" : "切换到深色模式"}
+      title={dark ? "切换到浅色模式" : "切换到深色模式"}
       className={cn(
-        "grid place-items-center rounded-xl text-(--pc-slate) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink)",
+        "grid place-items-center rounded-[5px_5px_14px_5px] text-(--pc-slate) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:border-pc-primary hover:text-(--pc-ink)",
         borderless
           ? "h-11 w-11"
           : "h-10 w-10 border-2 border-(--pc-border) bg-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]",
+        className,
       )}
     >
       {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}

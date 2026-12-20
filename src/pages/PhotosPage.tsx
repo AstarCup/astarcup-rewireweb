@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { Card } from "@/components/ui/card";
+import type { CSSProperties } from "react";
+import { Crown } from "lucide-react";
 import { FilterTabs } from "@/components/ui/FilterTabs";
-import { EmptyState } from "@/components/paper/paper";
+import { EmptyState, PageHeader, SectionTitle } from "@/components/paper/paper";
 import UserAvatar from "@/components/UserAvatar";
 import winnersJson from "@/data/winners.json";
 
@@ -31,10 +32,10 @@ interface WinnersData {
 
 const winners = winnersJson as unknown as WinnersData;
 
-const FRAMES: Record<string, string> = {
-  gold: "bg-pc-yellow",
-  silver: "bg-(--pc-border)",
-  bronze: "bg-[#d8a76e]",
+const FRAME_COLORS: Record<string, string> = {
+  gold: "var(--pc-yellow)",
+  silver: "#c9bead",
+  bronze: "#d8a76e",
 };
 
 const rankLabels: Record<number, string> = { 1: "冠军", 2: "亚军", 3: "季军" };
@@ -55,65 +56,117 @@ export default function PhotosPage() {
 
   return (
     <div>
-      <div className="mx-auto max-w-6xl px-4 py-10 md:px-8">
-        <div className="mb-8 flex flex-wrap items-center gap-2 md:mb-10 md:gap-3">
-          {/* 原 season tab 为默认尺寸按钮，用任意变体保持 FilterTabs 内按钮尺寸不变 */}
+      <PageHeader title="赛事相册" tag="GALLERY / 历届" accent="var(--pc-yellow)" />
+      <div className="mx-auto max-w-6xl px-4 py-10 md:px-8 md:py-12">
+        <div className="paper-toolbar mb-9 flex flex-wrap items-center gap-2 p-2.5">
           <FilterTabs
             options={seasons.map((se) => ({ value: se, label: se.toUpperCase() }))}
             value={season}
             onChange={setSeason}
-            className="[&_button]:h-10 [&_button]:rounded-xl [&_button]:px-6 [&_button]:py-3 [&_button]:text-sm"
           />
-          <span className="text-sm text-(--pc-faint)">当前赛季：{season.toUpperCase()}</span>
+          <span className="ml-auto px-2 text-xs text-(--pc-faint)">
+            当前赛季：<span className="font-bold text-(--pc-ink)">{season.toUpperCase()}</span>
+          </span>
         </div>
 
+        <SectionTitle tag="PODIUM" accent="var(--pc-yellow)" className="mb-5">
+          赛季荣誉
+        </SectionTitle>
         {cards.length === 0 ? (
           <EmptyState label="暂无选手信息。" />
         ) : (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((card) => {
-              const frame = FRAMES[card.frameStyle] ?? "bg-(--pc-white)";
+            {cards.map((card, index) => {
+              const accent = FRAME_COLORS[card.frameStyle] ?? "var(--pc-teal)";
               return (
-                <div
+                <article
                   key={card.id}
-                  className={`rounded-2xl p-2 shadow-[4px_4px_0px_rgba(0,0,0,0.08)] ${frame}`}
+                  className="paper-ticket paper-ticket--lift reveal-on-scroll group relative text-center"
+                  style={
+                    {
+                      "--paper-accent": accent,
+                      "--paper-tilt": index % 2 === 0 ? "-0.35deg" : "0.35deg",
+                    } as CSSProperties
+                  }
                 >
-                  <Card className="flex flex-col items-center p-6 text-center">
-                    <UserAvatar
-                      username={card.playerName}
-                      avatarUrl={card.avatarUrl}
-                      osuId={card.osuId}
-                      className="h-20 w-20 rounded-full border-2 border-(--pc-border) object-cover"
-                      fallbackClassName="bg-(--pc-paper) font-bold text-2xl text-(--pc-faint)"
-                      uppercase
-                    />
-                    <div className="mt-4 text-sm font-bold text-(--pc-faint)">
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute top-2 right-4 font-display text-[5.5rem] leading-none font-black text-transparent opacity-50 transition-transform duration-200 group-hover:rotate-3"
+                    style={{ WebkitTextStroke: `2px ${accent}` }}
+                  >
+                    {card.rank}
+                  </span>
+                  <div className="relative p-6">
+                    <span className="paper-kicker mb-4">
+                      {card.rank === 1 && (
+                        <Crown aria-hidden className="h-3.5 w-3.5 text-pc-yellow" />
+                      )}
                       {rankLabels[card.rank] ?? `第 ${card.rank} 名`}
+                    </span>
+                    <div className="relative mx-auto w-fit">
+                      <span
+                        aria-hidden
+                        className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-full"
+                        style={{ backgroundColor: accent }}
+                      />
+                      <UserAvatar
+                        username={card.playerName}
+                        avatarUrl={card.avatarUrl}
+                        osuId={card.osuId}
+                        className="relative h-20 w-20 border-[3px] border-(--pc-white) object-cover shadow-[2px_2px_0_rgba(0,0,0,0.12)]"
+                        fallbackClassName="bg-(--pc-paper) text-2xl font-bold text-(--pc-faint)"
+                        uppercase
+                      />
                     </div>
-                    <h3 className="mt-1 font-bold text-xl text-(--pc-ink)">{card.playerName}</h3>
+                    <h3 className="mt-4 text-xl leading-tight font-black text-(--pc-ink)">
+                      {card.playerName}
+                    </h3>
                     {card.country && (
-                      <span className="mt-1 text-sm text-(--pc-slate)">{card.country}</span>
+                      <span className="mt-1 inline-block text-xs font-bold tracking-[0.14em] text-(--pc-faint) uppercase">
+                        {card.country}
+                      </span>
                     )}
-                  </Card>
-                </div>
+                  </div>
+                </article>
               );
             })}
           </div>
         )}
 
+        <SectionTitle tag="GALLERY" accent="var(--pc-blue)" className="mt-14 mb-5">
+          现场照片
+        </SectionTitle>
         {photos.length === 0 ? (
           <EmptyState label="暂无照片。" />
         ) : (
-          <div className="grid gap-8 sm:grid-cols-2">
-            {photos.map((photo) => (
-              <figure key={photo.id}>
-                <img
-                  src={photo.imageUrl}
-                  alt={photo.caption}
-                  loading="lazy"
-                  className="w-full rounded-2xl object-cover shadow-[4px_4px_0px_rgba(0,0,0,0.08)]"
-                />
-                <figcaption className="mt-3 text-center text-sm text-(--pc-slate)">
+          <div className="columns-1 gap-8 sm:columns-2">
+            {photos.map((photo, index) => (
+              <figure
+                key={photo.id}
+                className="paper-photo paper-photo--lift reveal-on-scroll mb-8 break-inside-avoid"
+                style={
+                  {
+                    "--paper-accent": index % 2 === 0 ? "var(--pc-blue)" : "var(--pc-yellow)",
+                    "--photo-tilt": index % 2 === 0 ? "-0.4deg" : "0.4deg",
+                  } as CSSProperties
+                }
+              >
+                <div className="p-2.5 pb-0">
+                  <img
+                    src={photo.imageUrl}
+                    alt={photo.caption}
+                    loading="lazy"
+                    className="w-full rounded-[4px_4px_12px_4px] border-2 border-(--pc-border) object-cover"
+                  />
+                </div>
+                <figcaption className="flex items-center justify-center gap-2 px-4 py-3.5 text-center text-sm text-(--pc-slate)">
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-[1px_1px_2px_1px]"
+                    style={{
+                      backgroundColor: index % 2 === 0 ? "var(--pc-blue)" : "var(--pc-yellow)",
+                    }}
+                  />
                   {photo.caption}
                 </figcaption>
               </figure>

@@ -13,8 +13,9 @@ const SelectTrigger = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
+    data-slot="select-trigger"
     className={cn(
-      "flex min-h-10 h-auto w-full min-w-0 cursor-pointer items-center justify-between rounded-xl bg-(--pc-white) px-3 py-2 text-sm text-foreground " +
+      "flex min-h-10 h-auto w-full min-w-0 cursor-pointer items-center justify-between rounded-[6px_6px_14px_6px] bg-(--pc-white) px-3 py-2 text-sm text-foreground " +
         "border-2 border-(--pc-border) transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 " +
         "hover:border-pc-primary hover:shadow-[0_0_0_3px_rgba(232,93,117,0.08)] " +
         "focus:border-pc-primary focus:outline-none focus:shadow-[0_0_0_3px_rgba(232,93,117,0.15)] " +
@@ -77,8 +78,9 @@ const SelectContent = React.forwardRef<
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content
       ref={ref}
+      data-slot="select-content"
       className={cn(
-        "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-xl border-2 border-(--pc-border) " +
+        "paper-pop-in relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-[7px_7px_18px_7px] border-2 border-(--pc-border) " +
           "bg-(--pc-paper) text-foreground shadow-[4px_4px_0px_rgba(0,0,0,0.14)]",
         position === "popper" && "data-[side=bottom]:translate-y-1",
         className,

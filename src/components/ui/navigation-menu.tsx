@@ -49,7 +49,7 @@ function NavigationMenuItem({
 }
 
 const navigationMenuTriggerStyle = cva(
-  "group/navigation-menu-trigger inline-flex h-10 w-max items-center justify-center gap-1.5 rounded-xl border-2 px-4 text-sm font-bold outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50",
+  "group/navigation-menu-trigger inline-flex h-10 w-max items-center justify-center gap-1.5 rounded-[5px_5px_14px_5px] border-2 px-4 text-sm font-bold outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 disabled:pointer-events-none disabled:opacity-50",
 );
 
 function NavigationMenuTrigger({

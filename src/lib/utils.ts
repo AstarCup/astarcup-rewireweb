@@ -6,6 +6,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** 拆出名字开头的战队标签（如 [SHK]Guozi 1611）；只有后面确实还有名字时才拆 */
+export function splitPlayerName(username: string) {
+  const match = username.match(/^\[([^\]]+)\]\s*(.+)$/);
+  const name = match?.[2].trim();
+  if (!match || !name) return { name: username, tag: null };
+  return { name, tag: match[1] };
+}
+
 /** osu! 头像：统一用 osuId 生成（username 版 URL 遇空格会失效），avatarUrl 缺失时兜底 */
 export function osuAvatarUrl(osuId?: string | number | null): string | undefined {
   if (osuId === null || osuId === undefined || osuId === "") return undefined;
@@ -114,6 +122,17 @@ export function wallClockParts(iso?: string | null): {
     hour: hour.padStart(2, "0"),
     minute: get("minute").padStart(2, "0"),
   };
+}
+
+/**
+ * 把后端按 UTC 序列化的 +8 墙钟时间还原成真实时刻。
+ * 预约窗口等需要和 Date.now() 比较的地方用它，不能直接 new Date(iso)。
+ */
+export function wallClockDate(iso?: string | null): Date | null {
+  const p = wallClockParts(iso);
+  if (!p) return null;
+  const date = new Date(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00+08:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /** 有限并发 map：用于批量请求时限制同时在途数量 */

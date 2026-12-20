@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search, BadgeCheck, Check, Users, Trash2 } from "lucide-react";
+import { Search, BadgeCheck, Check, MoreHorizontal, Users, Trash2 } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
@@ -26,6 +26,13 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { useCrudDelete } from "@/hooks/useCrudDelete";
 import { formatDate, mapLimit } from "@/lib/utils";
@@ -44,6 +51,7 @@ export default function UserManagement() {
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserStub | null>(null);
+  const [resetTargets, setResetTargets] = useState<AdminUserStub[] | null>(null);
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState("all");
   const [seasonFilter, setSeasonFilter] = useState("all");
@@ -91,7 +99,7 @@ export default function UserManagement() {
   });
 
   const batchResetStatus = async () => {
-    const list = filtered;
+    const list = resetTargets ?? [];
     if (list.length === 0) return;
     setBusy("batch-reset");
     // 限制并发，避免一次性打爆后端
@@ -105,6 +113,7 @@ export default function UserManagement() {
         ? { title: `已将 ${list.length} 人改为未报名` }
         : { variant: "destructive", title: `部分操作失败（成功 ${ok}/${list.length}）` },
     );
+    setResetTargets(null);
     void load();
   };
 
@@ -132,7 +141,7 @@ export default function UserManagement() {
       <SectionTitle>注册用户</SectionTitle>
 
       {/* 搜索与筛选 */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="paper-toolbar mt-4 flex flex-wrap items-center gap-3 p-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-(--pc-faint)" />
           <Input
@@ -173,14 +182,14 @@ export default function UserManagement() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void batchResetStatus()}
+          onClick={() => setResetTargets(filtered)}
           disabled={busy !== null || filtered.length === 0}
         >
-          {busy === "batch-reset" ? "处理中…" : "一键全部改成未报名"}
+          {busy === "batch-reset" ? "处理中…" : `将当前筛选的 ${filtered.length} 人改为未报名`}
         </Button>
       </div>
 
-      <PaperTable minWidth={860} className="mt-4">
+      <PaperTable minWidth={940} className="mt-4">
         <Thead>
           <tr>
             <Th>用户</Th>
@@ -189,116 +198,188 @@ export default function UserManagement() {
             <Th>分组</Th>
             <Th>报名状态</Th>
             <Th>注册时间</Th>
+            <Th className="text-right">操作</Th>
           </tr>
         </Thead>
-          <tbody>
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-(--pc-faint)">
-                  没有匹配的用户
-                </td>
-              </tr>
-            )}
-            {filtered.map((u) => {
-              const regStatus = u.registrationStatus ?? "not_registered";
-              return (
-                <ContextMenu key={u.osuId}>
-                  <ContextMenuTrigger asChild>
-                    <tr className="cursor-context-menu border-b border-(--pc-border) last:border-0">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <UserAvatar
-                            username={u.username}
-                            avatarUrl={u.avatarUrl}
-                            osuId={u.osuId}
-                            className="h-8 w-8"
-                          />
-                          <span className="font-bold text-(--pc-ink)">{u.username}</span>
-                        </div>
-                      </td>
-                      <td
-                        className="cursor-pointer px-4 py-3 font-mono text-xs text-(--pc-slate) transition-colors hover:text-pc-primary"
-                        title="点击复制 osuId"
-                        onClick={() => void copyText(u.osuId, "osuId")}
-                      >
-                        {u.osuId}
-                      </td>
-                      <td
-                        className="cursor-pointer px-4 py-3 font-mono text-xs text-(--pc-slate) transition-colors hover:text-pc-primary"
-                        title={u.qq ? "点击复制 QQ" : undefined}
-                        onClick={() => u.qq && void copyText(u.qq, "QQ")}
-                      >
-                        {u.qq || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={groupVariant(u.userGroup)}>{u.userGroup}</Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={REG_STATUS_VARIANT[regStatus] ?? "outline"}>
-                          {REG_STATUS_LABEL[regStatus] ?? regStatus}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-(--pc-slate)">{formatDate(u.createdAt)}</td>
-                    </tr>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent className="w-52">
-                    {regStatus !== "approved" && (
-                      <ContextMenuItem onSelect={() => approve(u)} disabled={busy !== null}>
-                        <BadgeCheck className="mr-2 h-4 w-4 text-pc-teal" />
-                        通过审核
-                      </ContextMenuItem>
-                    )}
-                    <ContextMenuSeparator />
-                    <ContextMenuGroup>
-                      {REG_STATUS_OPTIONS.map((o) => (
-                        <ContextMenuItem
-                          key={o.value}
-                          onSelect={() => setStatus(u, o.value)}
-                          disabled={busy !== null}
-                        >
-                          {regStatus === o.value ? (
-                            <Check className="mr-2 h-4 w-4 text-pc-primary" />
-                          ) : (
-                            <span className="mr-2 w-4" />
+        <tbody>
+          {filtered.length === 0 && (
+            <tr>
+              <td colSpan={7} className="px-4 py-8 text-center text-sm text-(--pc-faint)">
+                没有匹配的用户
+              </td>
+            </tr>
+          )}
+          {filtered.map((u) => {
+            const regStatus = u.registrationStatus ?? "not_registered";
+            return (
+              <ContextMenu key={u.osuId}>
+                <ContextMenuTrigger asChild>
+                  <tr className="cursor-context-menu border-b border-(--pc-border) last:border-0">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <UserAvatar
+                          username={u.username}
+                          avatarUrl={u.avatarUrl}
+                          osuId={u.osuId}
+                          className="h-8 w-8"
+                        />
+                        <span className="font-bold text-(--pc-ink)">{u.username}</span>
+                      </div>
+                    </td>
+                    <td
+                      className="cursor-pointer px-4 py-3 font-mono text-xs text-(--pc-slate) transition-colors hover:text-pc-primary"
+                      title="点击复制 osuId"
+                      onClick={() => void copyText(u.osuId, "osuId")}
+                    >
+                      {u.osuId}
+                    </td>
+                    <td
+                      className="cursor-pointer px-4 py-3 font-mono text-xs text-(--pc-slate) transition-colors hover:text-pc-primary"
+                      title={u.qq ? "点击复制 QQ" : undefined}
+                      onClick={() => u.qq && void copyText(u.qq, "QQ")}
+                    >
+                      {u.qq || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={groupVariant(u.userGroup)}>{u.userGroup}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={REG_STATUS_VARIANT[regStatus] ?? "outline"}>
+                        {REG_STATUS_LABEL[regStatus] ?? regStatus}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-(--pc-slate)">{formatDate(u.createdAt)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-(--pc-slate)"
+                            aria-label={`更多操作：${u.username}`}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                          {regStatus !== "approved" && (
+                            <DropdownMenuItem onSelect={() => approve(u)} disabled={busy !== null}>
+                              <BadgeCheck className="mr-2 h-4 w-4 text-pc-teal" />
+                              通过审核
+                            </DropdownMenuItem>
                           )}
-                          {o.label}
-                        </ContextMenuItem>
-                      ))}
-                    </ContextMenuGroup>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem
-                      onSelect={() => setGroup(u, u.userGroup === "admin" ? "player" : "admin")}
-                      disabled={busy !== null}
-                    >
-                      <Users className="mr-2 h-4 w-4 text-pc-blue" />
-                      设为{u.userGroup === "admin" ? "玩家" : "管理员"}
+                          <DropdownMenuSeparator />
+                          {REG_STATUS_OPTIONS.map((o) => (
+                            <DropdownMenuItem
+                              key={o.value}
+                              onSelect={() => setStatus(u, o.value)}
+                              disabled={busy !== null}
+                            >
+                              {regStatus === o.value ? (
+                                <Check className="mr-2 h-4 w-4 text-pc-primary" />
+                              ) : (
+                                <span className="mr-2 w-4" />
+                              )}
+                              {o.label}
+                            </DropdownMenuItem>
+                          ))}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setGroup(u, u.userGroup === "admin" ? "player" : "admin")
+                            }
+                            disabled={busy !== null}
+                          >
+                            <Users className="mr-2 h-4 w-4 text-pc-blue" />
+                            设为{u.userGroup === "admin" ? "玩家" : "管理员"}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => setDeleteTarget(u)}
+                            className="text-pc-primary"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            删除
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                </ContextMenuTrigger>
+                <ContextMenuContent className="w-52">
+                  {regStatus !== "approved" && (
+                    <ContextMenuItem onSelect={() => approve(u)} disabled={busy !== null}>
+                      <BadgeCheck className="mr-2 h-4 w-4 text-pc-teal" />
+                      通过审核
                     </ContextMenuItem>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem
-                      className="text-pc-primary focus:text-pc-primary"
-                      onSelect={() => setDeleteTarget(u)}
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      删除
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                  <ConfirmDeleteDialog
-                    open={deleteTarget?.osuId === u.osuId}
-                    onOpenChange={(o) => !o && setDeleteTarget(null)}
-                    title="删除用户"
-                    description={`确定删除用户「${u.username}」吗？此操作不可撤销。`}
-                    busy={delBusy !== null}
-                    onConfirm={() => {
-                      void removeUser(userOsuIds.indexOf(u.osuId)).then(() =>
-                        setDeleteTarget(null),
-                      );
-                    }}
-                  />
-                </ContextMenu>
-              );
-            })}
-          </tbody>
+                  )}
+                  <ContextMenuSeparator />
+                  <ContextMenuGroup>
+                    {REG_STATUS_OPTIONS.map((o) => (
+                      <ContextMenuItem
+                        key={o.value}
+                        onSelect={() => setStatus(u, o.value)}
+                        disabled={busy !== null}
+                      >
+                        {regStatus === o.value ? (
+                          <Check className="mr-2 h-4 w-4 text-pc-primary" />
+                        ) : (
+                          <span className="mr-2 w-4" />
+                        )}
+                        {o.label}
+                      </ContextMenuItem>
+                    ))}
+                  </ContextMenuGroup>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    onSelect={() => setGroup(u, u.userGroup === "admin" ? "player" : "admin")}
+                    disabled={busy !== null}
+                  >
+                    <Users className="mr-2 h-4 w-4 text-pc-blue" />
+                    设为{u.userGroup === "admin" ? "玩家" : "管理员"}
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    className="text-pc-primary focus:text-pc-primary"
+                    onSelect={() => setDeleteTarget(u)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    删除
+                  </ContextMenuItem>
+                </ContextMenuContent>
+                <ConfirmDeleteDialog
+                  open={deleteTarget?.osuId === u.osuId}
+                  onOpenChange={(o) => !o && setDeleteTarget(null)}
+                  title="删除用户"
+                  description={`确定删除用户「${u.username}」吗？此操作不可撤销。`}
+                  busy={delBusy !== null}
+                  onConfirm={() => {
+                    void removeUser(userOsuIds.indexOf(u.osuId)).then(() => setDeleteTarget(null));
+                  }}
+                />
+              </ContextMenu>
+            );
+          })}
+        </tbody>
       </PaperTable>
+
+      <ConfirmDeleteDialog
+        open={resetTargets !== null}
+        onOpenChange={(open) => {
+          if (!open) setResetTargets(null);
+        }}
+        title="批量重置报名状态"
+        description={
+          <>
+            将把当前筛选出的 <strong>{resetTargets?.length ?? 0}</strong>{" "}
+            名用户的报名状态改为「未报名」。此操作不可撤销。
+          </>
+        }
+        confirmText="确认重置"
+        busyText="处理中…"
+        busy={busy === "batch-reset"}
+        onConfirm={() => void batchResetStatus()}
+      />
     </div>
   );
 }

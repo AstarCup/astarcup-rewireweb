@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { api } from "@/lib/api";
 import { useFetch } from "@/hooks/useFetch";
 import { parseFrontMatter, renderMarkdown } from "@/lib/markdown";
 import type { SeasonRule } from "@/lib/types";
 import { FilterTabs } from "@/components/ui/FilterTabs";
+import { EmptyState, PageHeader } from "@/components/paper/paper";
+import { ErrorBlock, LoadingBlock } from "@/components/paper/feedback";
 import "@/components/paper/prose.css";
 
 // 内置兜底：管理后台还没写入的赛季用 src/data/guide/{赛季}.md
@@ -30,7 +33,12 @@ function pickTitle(raw: string, season: string): string {
 
 export default function GuidePage() {
   // 管理后台「内容管理 → 赛季规则」写入 season_rules 表，这里是同一份数据
-  const { data: remote } = useFetch<Record<string, string>>(async () => {
+  const {
+    data: remote,
+    loading,
+    error,
+    refetch,
+  } = useFetch<Record<string, string>>(async () => {
     const res = await api.get<SeasonRule[]>("/api/rules");
     if (!res.ok) return res;
     return {
@@ -56,21 +64,38 @@ export default function GuidePage() {
   const raw = docs[season] ?? "";
   const doc = useMemo(() => parseFrontMatter(raw), [raw]);
   const html = renderMarkdown(doc.content);
+  const hasDocs = seasons.length > 0;
 
   return (
     <div>
-      <div className="mx-auto max-w-3xl px-4 py-10 md:px-8">
-        <div className="mb-8 flex flex-wrap items-center gap-3">
-          {/* 原 season tab 为默认尺寸按钮，用任意变体保持 FilterTabs 内按钮尺寸不变 */}
-          <FilterTabs
-            options={seasons.map((se) => ({ value: se, label: se.toUpperCase() }))}
-            value={season}
-            onChange={setSelected}
-            className="[&_button]:h-10 [&_button]:rounded-xl [&_button]:px-6 [&_button]:py-3 [&_button]:text-sm"
-          />
-          <span className="text-sm text-(--pc-faint)">{raw ? pickTitle(raw, season) : ""}</span>
-        </div>
-        <div className="prose-article" dangerouslySetInnerHTML={{ __html: html }} />
+      <PageHeader title="比赛手册" tag="GUIDE / 手册" accent="var(--pc-blue)" />
+      <div className="mx-auto max-w-4xl px-4 py-10 md:px-8 md:py-12">
+        {loading && !hasDocs ? (
+          <LoadingBlock label="加载比赛手册…" />
+        ) : error && !hasDocs ? (
+          <ErrorBlock message={error} onRetry={() => void refetch()} />
+        ) : !hasDocs ? (
+          <EmptyState label="暂无比赛手册，请等待管理员发布" />
+        ) : (
+          <>
+            <div className="paper-toolbar mb-8 flex flex-wrap items-center gap-2 p-2.5">
+              <FilterTabs
+                options={seasons.map((se) => ({ value: se, label: se.toUpperCase() }))}
+                value={season}
+                onChange={setSelected}
+              />
+              <span className="ml-auto hidden max-w-[50%] truncate px-2 text-xs text-(--pc-faint) sm:block">
+                {raw ? pickTitle(raw, season) : ""}
+              </span>
+            </div>
+            <div
+              className="paper-document"
+              style={{ "--paper-accent": "var(--pc-blue)" } as CSSProperties}
+            >
+              <div className="prose-article" dangerouslySetInnerHTML={{ __html: html }} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

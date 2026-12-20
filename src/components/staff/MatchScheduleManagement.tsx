@@ -124,6 +124,11 @@ export default function MatchScheduleManagement() {
   const [r1, setR1] = useState("");
   const [r2, setR2] = useState("");
   const [createBusy, setCreateBusy] = useState(false);
+  const resetCreateForm = () => {
+    setRoomId("");
+    setR1("");
+    setR2("");
+  };
 
   const [editTarget, setEditTarget] = useState<MatchSchedule | null>(null);
   const [editForm, setEditForm, setEditField] = useObjectState<EditForm>(EMPTY_EDIT);
@@ -152,9 +157,7 @@ export default function MatchScheduleManagement() {
     if (res.ok) {
       toast({ title: "赛程已创建" });
       setCreateOpen(false);
-      setRoomId("");
-      setR1("");
-      setR2("");
+      resetCreateForm();
       void load();
     } else {
       toast({ variant: "destructive", title: res.error.message || "创建失败" });
@@ -218,7 +221,13 @@ export default function MatchScheduleManagement() {
             includeAll
             className="w-36"
           />
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <Dialog
+            open={createOpen}
+            onOpenChange={(open) => {
+              setCreateOpen(open);
+              if (!open) resetCreateForm();
+            }}
+          >
             <DialogTrigger asChild>
               <Button variant="primary">创建赛程</Button>
             </DialogTrigger>
@@ -268,9 +277,7 @@ export default function MatchScheduleManagement() {
       </SectionHeader>
 
       {schedules.length === 0 ? (
-        <EmptyHint>
-          {activeSeason === "all" ? "还没有赛程。" : "当前赛季还没有赛程。"}
-        </EmptyHint>
+        <EmptyHint>{activeSeason === "all" ? "还没有赛程。" : "当前赛季还没有赛程。"}</EmptyHint>
       ) : (
         <PaperTable minWidth={980}>
           <Thead>
@@ -284,64 +291,64 @@ export default function MatchScheduleManagement() {
               <Th className="text-right">操作</Th>
             </tr>
           </Thead>
-            <tbody>
-              {schedules.map((s) => {
-                const room = s.room ?? null;
-                const hasScore = s.redScore != null && s.blueScore != null;
-                return (
-                  <tr
-                    key={s.id}
-                    className="border-b border-(--pc-border)/60 last:border-0 hover:bg-(--pc-paper)"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 font-sans text-(--pc-slate)">
-                      {wallClock(room?.matchTime ?? room?.matchDate)}
-                    </td>
-                    <td className="px-4 py-3 text-(--pc-ink)">{room?.roomName || "未分配房间"}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={
-                          hasScore && s.redScore! > s.blueScore!
-                            ? "font-bold text-pc-primary"
-                            : "text-pc-primary"
-                        }
-                      >
-                        {s.player1Username || "?"}
-                      </span>
-                      <span className="mx-1.5 text-xs text-(--pc-faint)">vs</span>
-                      <span
-                        className={
-                          hasScore && s.blueScore! > s.redScore!
-                            ? "font-bold text-pc-blue"
-                            : "text-pc-blue"
-                        }
-                      >
-                        {s.player2Username || "?"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-sans font-bold text-(--pc-ink)">
-                      {hasScore ? `${s.redScore} : ${s.blueScore}` : "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {s.season ? (
-                        <Badge variant="outline">{s.season.toUpperCase()}</Badge>
-                      ) : (
-                        <span className="text-xs text-(--pc-faint)">未标注</span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <Badge variant={statusVariant("schedule", s.status)}>
-                        {statusLabel("schedule", s.status)}
-                      </Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <Button variant="outline" size="sm" onClick={() => openEdit(s)}>
-                        编辑
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+          <tbody>
+            {schedules.map((s) => {
+              const room = s.room ?? null;
+              const hasScore = s.redScore != null && s.blueScore != null;
+              return (
+                <tr
+                  key={s.id}
+                  className="border-b border-(--pc-border)/60 last:border-0 hover:bg-(--pc-paper)"
+                >
+                  <td className="whitespace-nowrap px-4 py-3 font-sans text-(--pc-slate)">
+                    {wallClock(room?.matchTime ?? room?.matchDate)}
+                  </td>
+                  <td className="px-4 py-3 text-(--pc-ink)">{room?.roomName || "未分配房间"}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={
+                        hasScore && s.redScore! > s.blueScore!
+                          ? "font-bold text-pc-primary"
+                          : "text-pc-primary"
+                      }
+                    >
+                      {s.player1Username || "?"}
+                    </span>
+                    <span className="mx-1.5 text-xs text-(--pc-faint)">vs</span>
+                    <span
+                      className={
+                        hasScore && s.blueScore! > s.redScore!
+                          ? "font-bold text-pc-blue"
+                          : "text-pc-blue"
+                      }
+                    >
+                      {s.player2Username || "?"}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 font-sans font-bold text-(--pc-ink)">
+                    {hasScore ? `${s.redScore} : ${s.blueScore}` : "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {s.season ? (
+                      <Badge variant="outline">{s.season.toUpperCase()}</Badge>
+                    ) : (
+                      <span className="text-xs text-(--pc-faint)">未标注</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <Badge variant={statusVariant("schedule", s.status)}>
+                      {statusLabel("schedule", s.status)}
+                    </Badge>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <Button variant="outline" size="sm" onClick={() => openEdit(s)}>
+                      编辑
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
         </PaperTable>
       )}
 

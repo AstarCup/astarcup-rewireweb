@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
 import { useOsuAuth, type AuthUrlResponse } from "@/hooks/use-osu-auth";
+import { toast } from "@/hooks/use-toast";
 import { fmtInt } from "@/lib/utils";
 import { site } from "@/lib/site";
 import { REG_STATUS_LABEL } from "@/lib/types";
@@ -47,14 +48,14 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
   const [skills, setSkills] = useState<Record<string, string>>(EMPTY_SKILLS);
   const [customKey, setCustomKey] = useState("");
   const [customValue, setCustomValue] = useState("");
-  const [customKeyState, setCustomKeyState] = useState<"checking" | "valid" | "invalid" | null>(
-    null,
-  );
+  const [customKeyState, setCustomKeyState] = useState<
+    "checking" | "valid" | "invalid" | "error" | null
+  >(null);
   const [customKeyError, setCustomKeyError] = useState("");
-  const {
-    busy: bindBusy,
-    start: startBind,
-  } = useOsuAuth(() => api.get<AuthUrlResponse>("/api/bind/url"));
+  const customCheckSeq = useRef(0);
+  const { busy: bindBusy, start: startBind } = useOsuAuth(() =>
+    api.get<AuthUrlResponse>("/api/bind/url"),
+  );
   const [qq, setQq] = useState("");
 
   const g0v0Bound = !!user?.g0v0Bound;
@@ -68,10 +69,20 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
   const regEnabled = String(settings?.registration_enabled ?? true) !== "false";
   const regStatus = user?.registrationStatus ?? "not_registered";
   const alreadyRegistered = regStatus !== "not_registered";
-  const minPp = Number(settings?.min_pp_for_registration ?? 0);
-  const maxPp = Number(settings?.max_pp_for_registration ?? 0);
+  const parsedMinPp = Number(settings?.min_pp_for_registration ?? 0);
+  const parsedMaxPp = Number(settings?.max_pp_for_registration ?? 0);
+  const minPp = Number.isFinite(parsedMinPp) ? parsedMinPp : 0;
+  const maxPp = Number.isFinite(parsedMaxPp) ? parsedMaxPp : 0;
   const userPp = Number(user?.pp) || 0;
-  const ppOk = userPp >= minPp && userPp <= maxPp;
+  /** 最高 PP 留空为 0 表示不设上限；只填最低门槛时同样要生效 */
+  const hasPpLimit = minPp > 0 || maxPp > 0;
+  const ppOk = userPp >= minPp && (maxPp <= 0 || userPp <= maxPp);
+  const ppRule =
+    minPp > 0 && maxPp > 0
+      ? `${fmtInt(minPp)} ~ ${fmtInt(maxPp)}`
+      : minPp > 0
+        ? `不低于 ${fmtInt(minPp)}`
+        : `不高于 ${fmtInt(maxPp)}`;
 
   const radarSkills = SKILL_FIELDS.map((f) => ({
     label: f.label,
@@ -83,15 +94,24 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
   );
 
   const checkCustomKey = async (value: string) => {
-    if (!value.trim()) {
+    const seq = ++customCheckSeq.current;
+    const trimmed = value.trim();
+    if (!trimmed) {
       setCustomKeyState(null);
       setCustomKeyError("");
       return;
     }
     setCustomKeyState("checking");
     setCustomKeyError("");
-    const res = await api.post<ContentCheck>("/api/content/check", { text: value.trim() });
-    if (res.ok && res.data.hasIllegal) {
+    const res = await api.post<ContentCheck>("/api/content/check", { text: trimmed });
+    // 快速输入会发出多个请求，只采用最后一次输入的结果
+    if (seq !== customCheckSeq.current) return;
+    if (!res.ok) {
+      setCustomKeyState("error");
+      setCustomKeyError("校验失败，请稍后重试");
+      return;
+    }
+    if (res.data.hasIllegal) {
       setCustomKeyState("invalid");
       setCustomKeyError("包含违规词，请修改");
     } else {
@@ -105,9 +125,39 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
     void checkCustomKey(value);
   };
 
+  const resetForm = () => {
+    // 让仍在路上的自定义键校验结果失效
+    customCheckSeq.current += 1;
+    setRegAgreed(false);
+    setRegMsg(null);
+    setSkills(EMPTY_SKILLS);
+    setCustomKey("");
+    setCustomValue("");
+    setCustomKeyState(null);
+    setCustomKeyError("");
+    setQq("");
+  };
+
+  const closeAndReset = () => {
+    resetForm();
+    onOpenChange(false);
+  };
+
   const submitRegistration = async () => {
     if (!user) {
       setRegMsg("登录状态已失效，请刷新页面后重试");
+      return;
+    }
+    if (alreadyRegistered) {
+      setRegMsg("当前报名状态无需重复提交");
+      return;
+    }
+    if (!regEnabled) {
+      setRegMsg("报名暂未开放，请关注官方公告");
+      return;
+    }
+    if (hasPpLimit && !ppOk) {
+      setRegMsg(`不满足报名 PP 门槛（${ppRule}）`);
       return;
     }
     if (requireGv0 && !g0v0Bound) {
@@ -122,12 +172,30 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
       setRegMsg("请填写 QQ 号");
       return;
     }
-    // 技能评分与自定义键值均为选填；填了自定义键才做违规词校验
-    if (customKey.trim() && customKeyState === "invalid") {
-      setRegMsg("自定义键包含违规词，请修改");
+    const invalidSkill = SKILL_FIELDS.find((field) => {
+      const raw = skills[field.key]?.trim() ?? "";
+      if (!raw) return false;
+      const value = Number(raw);
+      return !Number.isFinite(value) || value < 0 || value > 10;
+    });
+    if (invalidSkill) {
+      setRegMsg(`${invalidSkill.label}评分需在 0-10 之间`);
       return;
     }
-    if (customValue && Number.isNaN(Number(customValue))) {
+    // 技能评分与自定义键值均为选填；填了自定义键才做违规词校验
+    if (customKey.trim() && customKeyState !== "valid") {
+      setRegMsg(
+        customKeyState === "invalid"
+          ? "自定义键包含违规词，请修改"
+          : customKeyState === "checking"
+            ? "自定义键正在校验，请稍候"
+            : customKeyState === "error"
+              ? "自定义键校验失败，请重试"
+              : "请先完成自定义键校验",
+      );
+      return;
+    }
+    if (customValue.trim() && !Number.isFinite(Number(customValue))) {
       setRegMsg("自定义值必须是数字");
       return;
     }
@@ -156,15 +224,8 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
     });
     setRegBusy(false);
     if (res.ok) {
-      onOpenChange(false);
-      setRegAgreed(false);
-      setSkills(EMPTY_SKILLS);
-      setCustomKey("");
-      setCustomValue("");
-      setCustomKeyState(null);
-      setCustomKeyError("");
-      setQq("");
-      setRegMsg(null);
+      toast({ title: "报名已提交", description: "请等待管理员审核" });
+      closeAndReset();
       await refresh();
     } else {
       setRegMsg(res.error.message);
@@ -175,20 +236,15 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) {
-          setRegAgreed(false);
-          setRegMsg(null);
-          setSkills(EMPTY_SKILLS);
-          setCustomKey("");
-          setCustomValue("");
-          setCustomKeyState(null);
-          setCustomKeyError("");
-          setQq("");
-        }
+        if (!o && regBusy) return;
+        if (!o) resetForm();
         onOpenChange(o);
       }}
     >
-      <DialogContent className="max-w-3xl">
+      <DialogContent
+        className="max-w-3xl"
+        closeClassName={regBusy ? "pointer-events-none opacity-30" : undefined}
+      >
         <DialogHeader>
           <DialogTitle>比赛报名确认</DialogTitle>
           <DialogDescription>提交后需等待管理员审核通过。</DialogDescription>
@@ -204,10 +260,9 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
               报名暂未开放，请关注官方公告。
             </p>
           )}
-          {maxPp > 0 && !ppOk && (
+          {hasPpLimit && !ppOk && (
             <p className="rounded-xl bg-pc-primary/10 p-3 text-sm font-bold text-pc-primary">
-              你的 PP（{fmtInt(userPp)}）不在报名区间 {fmtInt(minPp)} ~ {fmtInt(maxPp)}{" "}
-              内，无法报名。
+              你的 PP（{fmtInt(userPp)}）不满足报名门槛（{ppRule}），无法报名。
             </p>
           )}
           {requireGv0 && !g0v0Bound && (
@@ -284,7 +339,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                     value={customKey}
                     onChange={(e) => handleCustomKey(e.target.value)}
                     className={`h-11 sm:h-9 w-full rounded-lg border-2 bg-(--pc-white) px-3 pr-8 text-[16px] sm:text-sm text-(--pc-ink) outline-none ${
-                      customKeyState === "invalid"
+                      customKeyState === "invalid" || customKeyState === "error"
                         ? "border-pc-primary"
                         : customKeyState === "valid"
                           ? "border-pc-teal"
@@ -301,10 +356,24 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
                     {customKeyState === "invalid" && (
                       <span className="font-bold text-pc-primary">✗</span>
                     )}
+                    {customKeyState === "error" && (
+                      <span className="font-bold text-pc-primary">!</span>
+                    )}
                   </span>
                 </div>
                 {customKeyError && (
-                  <span className="text-xs text-pc-primary">{customKeyError}</span>
+                  <span className="text-xs text-pc-primary">
+                    {customKeyError}
+                    {customKeyState === "error" && (
+                      <button
+                        type="button"
+                        onClick={() => void checkCustomKey(customKey)}
+                        className="ml-1 font-bold underline underline-offset-2"
+                      >
+                        重试
+                      </button>
+                    )}
+                  </span>
                 )}
               </label>
               <label className="grid min-w-0 gap-1">
@@ -361,7 +430,7 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={regBusy}>
+          <Button variant="outline" onClick={closeAndReset} disabled={regBusy}>
             取消
           </Button>
           <Button
@@ -370,9 +439,11 @@ export default function RegisterDialog({ open, onOpenChange }: RegisterDialogPro
             disabled={
               regBusy ||
               !regEnabled ||
-              (maxPp > 0 && !ppOk) ||
+              alreadyRegistered ||
+              (hasPpLimit && !ppOk) ||
               (requireGv0 && !g0v0Bound) ||
-              !qq.trim()
+              !qq.trim() ||
+              (customKey.trim() !== "" && customKeyState !== "valid")
             }
           >
             {regBusy ? "提交中…" : "确认报名"}

@@ -66,10 +66,29 @@ function SidebarProvider({
   );
 }
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+/** 抽屉内当前可聚焦的节点（过滤不可见/禁用/被 inert 隐藏的元素） */
+function getFocusable(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) =>
+      el.getAttribute("aria-hidden") !== "true" &&
+      !el.closest("[inert]") &&
+      el.getClientRects().length > 0,
+  );
+}
+
 /**
  * 移动端侧栏面板：从屏幕侧边滑入的全高抽屉。
- * 自绘浮层（非 modal dialog）：不搬移焦点、不劫持滚轮/触摸事件，
- * 对 backdrop-filter sticky 头部与 vaul 拖拽等页面机制零干扰。
+ * 自绘浮层（modal dialog）：打开时把背景设为 inert，Tab 困在面板内，
+ * 关闭后把焦点还给触发它的按钮；拖拽手势仍与页面滚动互不干扰。
  */
 function SidebarMobileSheet({
   side,
@@ -77,6 +96,7 @@ function SidebarMobileSheet({
   onOpenChange,
   children,
   showCloseButton = true,
+  sheetId,
 }: {
   side: "left" | "right";
   open: boolean;
@@ -84,30 +104,69 @@ function SidebarMobileSheet({
   children: React.ReactNode;
   /** 是否显示右上角关闭按钮（点遮罩 / ESC / 拖拽仍可关闭） */
   showCloseButton?: boolean;
+  sheetId?: string;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   const dragRef = React.useRef<{ x0: number; y0: number; dir: number } | null>(null);
   /** 拖拽结束后抑制随之而来的 click，避免误触发面板里的链接/按钮 */
   const draggedRef = React.useRef(false);
 
-  // 打开时锁定页面滚动，关闭时还原
+  // 打开时锁定页面滚动、把背景设为 inert，并把焦点移入面板；Tab 在面板内闭环。
   React.useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
+    const previousActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    const appRoot = document.getElementById("root");
+    const hadRootInert = appRoot?.hasAttribute("inert") ?? false;
 
-  // ESC 关闭
-  React.useEffect(() => {
-    if (!open) return;
+    document.body.style.overflow = "hidden";
+    appRoot?.setAttribute("inert", "");
+
+    const focusTimer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const first = getFocusable(panel)[0] ?? panel;
+      first.focus({ preventScroll: true });
+    }, 0);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
+      if (e.key === "Escape") {
+        onOpenChange(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = getFocusable(panel);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        panel.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !panel.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !panel.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      if (appRoot && !hadRootInert) appRoot.removeAttribute("inert");
+      if (previousActive?.isConnected) {
+        window.requestAnimationFrame(() => previousActive.focus({ preventScroll: true }));
+      }
+    };
   }, [open, onOpenChange]);
 
   // 向关闭方向拖拽面板可滑出关闭（带方向锁：横向位移明显大于竖向才接管手势）
@@ -161,6 +220,7 @@ function SidebarMobileSheet({
 
   return createPortal(
     <div
+      id={sheetId}
       data-slot="sidebar-sheet"
       className={cn("fixed inset-0 z-50", open ? "pointer-events-auto" : "pointer-events-none")}
     >
@@ -178,9 +238,11 @@ function SidebarMobileSheet({
       {/* 面板 */}
       <div
         ref={panelRef}
+        data-side={side}
         role="dialog"
         aria-modal="true"
         aria-label="导航菜单"
+        tabIndex={-1}
         aria-hidden={!open}
         inert={!open}
         onPointerDown={onPointerDown}
@@ -191,7 +253,7 @@ function SidebarMobileSheet({
         style={{ "--sidebar-width": "min(18rem, 84vw)" } as React.CSSProperties}
         className={cn(
           "absolute inset-y-0 flex w-(--sidebar-width) flex-col bg-(--pc-white) paper-texture",
-          "shadow-[0_0_32px_rgba(0,0,0,0.22)] transition-transform duration-300 ease-out select-none",
+          "shadow-[0_0_32px_rgba(0,0,0,0.22)] transition-transform duration-300 ease-out select-none outline-none",
           side === "left"
             ? "left-0 rounded-r-2xl border-r-2 border-(--pc-border)"
             : "right-0 rounded-l-2xl border-l-2 border-(--pc-border)",
@@ -224,6 +286,7 @@ function Sidebar({
   side = "right",
   variant = "static",
   hideCloseButton = false,
+  sheetId,
   className,
   children,
   ...props
@@ -233,6 +296,8 @@ function Sidebar({
   variant?: "static" | "sheet";
   /** 抽屉形态下隐藏右上角关闭按钮（点遮罩 / ESC / 拖拽仍可关闭） */
   hideCloseButton?: boolean;
+  /** 抽屉容器的 id，供触发按钮的 aria-controls 指向 */
+  sheetId?: string;
 }) {
   const { open, mobileOpen, setMobileOpen, isMobile } = useSidebar();
 
@@ -244,6 +309,7 @@ function Sidebar({
         open={mobileOpen}
         onOpenChange={setMobileOpen}
         showCloseButton={!hideCloseButton}
+        sheetId={sheetId}
       >
         {children}
       </SidebarMobileSheet>
@@ -374,7 +440,7 @@ function MenuButtonBase({
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 outline-none disabled:pointer-events-none disabled:opacity-50",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-[5px_5px_14px_5px] border-2 px-3 py-2 text-left text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 outline-none disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       isActive: {

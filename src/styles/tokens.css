@@ -58,6 +58,13 @@
 
   /* 动画速度倍率（AnimatedLogo 等使用 calc(time * var(--anim-scale))） */
   --anim-scale: 1;
+
+  /* 纸艺动效节奏：短促、干脆，不使用弹性回弹 */
+  --ease-paper: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-paper-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --motion-fast: 160ms;
+  --motion-base: 220ms;
+  --motion-slow: 340ms;
 }
 
 .dark {

@@ -1,0 +1,564 @@
+/* =========================================================
+ * 纸质票根 UI 系统
+ * 从选手名单卡片提炼：不对称圆角、叠层底纸、撕线缺口、纸片标签。
+ * 全站共用，避免每个页面重复手写一套阴影与圆角。
+ * ========================================================= */
+
+:root {
+  --paper-cut: 10px 10px 26px 10px;
+  --paper-cut-reverse: 10px 10px 26px 10px;
+  --paper-cut-sm: 6px 6px 16px 6px;
+  --paper-cut-xs: 4px 4px 10px 4px;
+}
+
+/* ---------------- 全站圆角方向：左上/右上/左下小，右下大 ----------------
+ * border-radius 四值顺序是“左上 右上 右下 左下”。
+ * 统一的 utility 圆角也改成同方向；圆形头像、开关、胶囊标签保持原形。
+ */
+.rounded-sm {
+  border-radius: 1px 1px 4px 1px;
+}
+
+.rounded {
+  border-radius: 2px 2px 6px 2px;
+}
+
+.rounded-md {
+  border-radius: 3px 3px 8px 3px;
+}
+
+.rounded-lg {
+  border-radius: 4px 4px 10px 4px;
+}
+
+.rounded-xl {
+  border-radius: 6px 6px 14px 6px;
+}
+
+.rounded-2xl {
+  border-radius: 8px 8px 18px 8px;
+}
+
+.rounded-3xl {
+  border-radius: 10px 10px 26px 10px;
+}
+
+.rounded-4xl {
+  border-radius: 12px 12px 32px 12px;
+}
+
+/* ---- 票根卡片：白色纸面 + 灰色投影 + 彩色底纸 ---- */
+.paper-ticket {
+  --paper-accent: var(--pc-teal);
+  --paper-radius: var(--paper-cut);
+  --paper-tilt: 0deg;
+  position: relative;
+  border: 2px solid var(--pc-border);
+  border-radius: var(--paper-radius);
+  background-color: var(--pc-white);
+  box-shadow:
+    3px 4px 0 rgba(45, 45, 45, 0.1),
+    8px 9px 0 color-mix(in srgb, var(--paper-accent) 62%, transparent);
+  transform: rotate(var(--paper-tilt));
+  transition:
+    transform var(--motion-base) var(--ease-paper),
+    box-shadow var(--motion-base) var(--ease-paper);
+}
+
+.paper-ticket--reverse {
+  --paper-radius: var(--paper-cut-reverse);
+}
+
+.paper-ticket--lift:hover,
+.paper-ticket--lift:focus-within {
+  transform: translate(-2px, -3px) rotate(0deg);
+  box-shadow:
+    5px 6px 0 rgba(45, 45, 45, 0.11),
+    12px 13px 0 color-mix(in srgb, var(--paper-accent) 68%, transparent);
+}
+
+/* 票根边缘的半圆缺口（需要配合页面纸色背景） */
+.paper-ticket__notch {
+  position: absolute;
+  z-index: 5;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  border-radius: 999px;
+  background: var(--pc-paper);
+  pointer-events: none;
+}
+
+.paper-ticket__notch--left {
+  left: -11px;
+}
+
+.paper-ticket__notch--right {
+  right: -11px;
+}
+
+/* ---- 小型纸面面板（不带彩色底纸，放在卡片内部或表单里） ---- */
+.paper-panel {
+  border: 2px solid var(--pc-border);
+  border-radius: var(--paper-cut-sm);
+  background: var(--pc-white);
+  box-shadow: 3px 3px 0 rgba(45, 45, 45, 0.07);
+}
+
+/* ---- 顶部纸片标签 ---- */
+.paper-kicker {
+  --masthead-accent: var(--pc-primary);
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  border: 2px solid var(--pc-border);
+  border-radius: 4px 4px 12px 4px;
+  background: var(--pc-white);
+  box-shadow: 2px 2px 0 rgba(45, 45, 45, 0.1);
+  color: var(--pc-slate);
+  font-size: 0.6875rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.paper-kicker::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 2px;
+  background: var(--masthead-accent);
+}
+
+/* ---- 页面顶部纸艺横幅 ---- */
+.page-masthead {
+  --masthead-accent: var(--pc-primary);
+  position: relative;
+  overflow: hidden;
+  border-bottom: 2px dashed var(--pc-border);
+  background-color: var(--pc-paper);
+}
+
+.page-masthead::before {
+  content: "";
+  position: absolute;
+  top: -92px;
+  right: -72px;
+  width: min(34vw, 430px);
+  height: 240px;
+  border-radius: 44% 56% 58% 42% / 58% 42% 58% 42%;
+  background: var(--masthead-accent);
+  opacity: 0.14;
+  transform: rotate(-9deg);
+  pointer-events: none;
+}
+
+.page-masthead::after {
+  content: "";
+  position: absolute;
+  bottom: -118px;
+  left: -72px;
+  width: 260px;
+  height: 180px;
+  border-radius: 58% 42% 44% 56% / 44% 58% 42% 56%;
+  background: var(--pc-yellow);
+  opacity: 0.2;
+  transform: rotate(12deg);
+  pointer-events: none;
+}
+
+.page-masthead__ghost {
+  position: absolute;
+  right: clamp(1.25rem, 5vw, 4rem);
+  bottom: -0.2em;
+  z-index: 0;
+  max-width: 60%;
+  overflow: hidden;
+  color: transparent;
+  font-family: var(--font-display);
+  font-size: clamp(4rem, 10vw, 8rem);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.8;
+  white-space: nowrap;
+  -webkit-text-stroke: 2px color-mix(in srgb, var(--masthead-accent) 34%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 767px) {
+  .page-masthead__ghost {
+    display: none;
+  }
+}
+
+/* ---- 筛选 / 工具条：一张略微抬起的纸片 ---- */
+.paper-toolbar {
+  border: 2px solid var(--pc-border);
+  border-radius: var(--paper-cut-sm);
+  background: var(--pc-white);
+  box-shadow: 3px 3px 0 rgba(45, 45, 45, 0.08);
+}
+
+/* ---- 筛选 tab：不规则纸片，选中后像贴上去的彩色票签 ---- */
+.paper-tab {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.9rem;
+  border: 2px solid var(--pc-border);
+  border-radius: 5px 5px 14px 5px;
+  background: var(--pc-white);
+  box-shadow: 2px 2px 0 rgba(45, 45, 45, 0.07);
+  color: var(--pc-slate);
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
+  transition:
+    color var(--motion-fast) var(--ease-paper),
+    background-color var(--motion-fast) var(--ease-paper),
+    border-color var(--motion-fast) var(--ease-paper),
+    box-shadow var(--motion-fast) var(--ease-paper),
+    transform var(--motion-fast) var(--ease-paper);
+}
+
+.paper-tab::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  opacity: 0.5;
+}
+
+.paper-tab:hover {
+  border-color: color-mix(in srgb, var(--pc-primary) 50%, var(--pc-border));
+  color: var(--pc-ink);
+  transform: translateY(-1px);
+  box-shadow: 3px 3px 0 rgba(45, 45, 45, 0.09);
+}
+
+.paper-tab[aria-pressed="true"] {
+  border-color: var(--pc-primary);
+  background: var(--pc-primary);
+  color: var(--pc-cream);
+  box-shadow:
+    2px 2px 0 rgba(45, 45, 45, 0.12),
+    5px 5px 0 color-mix(in srgb, var(--pc-primary) 30%, transparent);
+  transform: rotate(-0.6deg);
+}
+
+.paper-tab[aria-pressed="true"]::before {
+  border-color: currentColor;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+/* ---- 文档纸页（比赛手册、资讯正文） ---- */
+.paper-document {
+  --paper-accent: var(--pc-blue);
+  position: relative;
+  padding: clamp(1.25rem, 3.5vw, 3rem);
+  border: 2px solid var(--pc-border);
+  border-radius: 14px 14px 30px 14px;
+  background: var(--pc-white);
+  box-shadow:
+    4px 5px 0 rgba(45, 45, 45, 0.09),
+    11px 12px 0 color-mix(in srgb, var(--paper-accent) 45%, transparent);
+}
+
+/* 顶部胶带：让整张文档像被贴在页面上 */
+.paper-document::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: clamp(1.5rem, 6vw, 4rem);
+  width: clamp(4.5rem, 9vw, 7rem);
+  height: 1.15rem;
+  border-right: 2px solid rgba(45, 45, 45, 0.08);
+  border-left: 2px solid rgba(45, 45, 45, 0.08);
+  background: color-mix(in srgb, var(--paper-accent) 55%, white);
+  box-shadow: 2px 2px 0 rgba(45, 45, 45, 0.08);
+  opacity: 0.85;
+  transform: translateY(-50%) rotate(-2deg);
+  clip-path: polygon(0 12%, 100% 0, 96% 50%, 100% 100%, 0 88%, 4% 50%);
+  pointer-events: none;
+}
+
+/* ---- 照片纸框 ---- */
+.paper-photo {
+  --paper-accent: var(--pc-yellow);
+  --photo-tilt: 0deg;
+  position: relative;
+  border: 2px solid var(--pc-border);
+  border-radius: var(--paper-cut-sm);
+  background: var(--pc-white);
+  box-shadow:
+    3px 4px 0 rgba(45, 45, 45, 0.1),
+    8px 9px 0 color-mix(in srgb, var(--paper-accent) 58%, transparent);
+  transform: rotate(var(--photo-tilt));
+  transition:
+    transform var(--motion-base) var(--ease-paper),
+    box-shadow var(--motion-base) var(--ease-paper);
+}
+
+.paper-photo--lift:hover {
+  transform: translate(-2px, -3px) rotate(0deg);
+  box-shadow:
+    5px 6px 0 rgba(45, 45, 45, 0.11),
+    11px 12px 0 color-mix(in srgb, var(--paper-accent) 64%, transparent);
+}
+
+/* ---- 撕线 / 票根分隔 ---- */
+.paper-tearline {
+  border-top: 2px dashed var(--pc-border);
+}
+
+/* ---- 文档正文的纸片化细节 ---- */
+.paper-document .prose-article > :first-child {
+  margin-top: 0;
+}
+
+.paper-document .prose-article h1 {
+  padding-bottom: 0.75rem;
+  border-bottom: 2px dashed var(--pc-border);
+  font-size: clamp(1.65rem, 3vw, 2.25rem);
+  letter-spacing: -0.02em;
+}
+
+.paper-document .prose-article h2 {
+  position: relative;
+  padding-left: 1rem;
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+}
+
+.paper-document .prose-article h2::before {
+  content: "";
+  position: absolute;
+  top: 0.2em;
+  bottom: 0.2em;
+  left: 0;
+  width: 0.35rem;
+  border-radius: 1px 1px 3px 1px;
+  background: var(--paper-accent);
+  transform: rotate(-2deg);
+}
+
+.paper-document .prose-article h3 {
+  display: inline-block;
+  padding: 0.15rem 0.55rem 0.2rem;
+  border-radius: 4px 4px 10px 4px;
+  background: color-mix(in srgb, var(--paper-accent) 14%, transparent);
+}
+
+.paper-document .prose-article blockquote {
+  padding: 0.85rem 1rem;
+  border: 2px dashed var(--pc-border);
+  border-left: 5px solid var(--paper-accent);
+  border-radius: 4px 4px 12px 4px;
+  background: var(--pc-paper);
+  color: var(--pc-slate);
+  font-style: normal;
+}
+
+.paper-document .prose-article .table-scroll,
+.paper-document .prose-article table {
+  border: 2px solid var(--pc-border);
+  border-radius: 6px 6px 14px 6px;
+  background: var(--pc-white);
+}
+
+.paper-document .prose-article th {
+  background: color-mix(in srgb, var(--paper-accent) 12%, var(--pc-white));
+  color: var(--pc-ink);
+}
+
+.paper-document .prose-article img {
+  border: 2px solid var(--pc-border);
+  border-radius: 6px 6px 16px 6px;
+  box-shadow:
+    3px 4px 0 rgba(45, 45, 45, 0.1),
+    8px 9px 0 color-mix(in srgb, var(--paper-accent) 55%, transparent);
+}
+
+/* ---- 首页移动端与空状态的小纸片 ---- */
+.paper-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border: 2px solid var(--pc-border);
+  border-radius: var(--paper-cut-xs);
+  background: var(--pc-white);
+  box-shadow: 2px 2px 0 rgba(45, 45, 45, 0.08);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--pc-slate);
+}
+
+/* 左侧抽屉同样只保留右下一个大圆角，左侧贴住视口。 */
+[data-slot="sidebar-sheet"] [role="dialog"][data-side="left"] {
+  border-radius: 0 6px 24px 0;
+}
+
+/* =========================================================
+ * 邮票按钮
+ * 按钮本体裁成齿孔纸边，内部再压一圈细线边框。
+ * 齿孔用 mask 裁出来，投影改用 drop-shadow，才能跟着齿孔走。
+ * ========================================================= */
+.stamp-button {
+  --stamp-bg: var(--pc-primary);
+  --stamp-ink: var(--pc-cream);
+  --stamp-frame: color-mix(in srgb, var(--stamp-ink) 48%, transparent);
+  --stamp-notch: 2.5px;
+  --stamp-step: 9px;
+  --stamp-frame-inset: 4px;
+  --stamp-shadow: rgba(45, 45, 45, 0.16);
+  position: relative;
+  isolation: isolate;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: drop-shadow(2px 2px 0 var(--stamp-shadow));
+  translate: 0 0;
+  transition:
+    color var(--motion-fast) var(--ease-paper),
+    filter var(--motion-fast) var(--ease-paper),
+    translate var(--motion-fast) var(--ease-paper),
+    scale var(--motion-fast) var(--ease-paper);
+}
+
+.stamp-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 4px 4px 12px 4px;
+  background-color: var(--stamp-bg);
+  -webkit-mask:
+    radial-gradient(
+        circle at 50% 0,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 0 / var(--stamp-step) 100% repeat-x,
+    radial-gradient(
+        circle at 50% 100%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 100% / var(--stamp-step) 100% repeat-x,
+    radial-gradient(
+        circle at 0 50%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 0 / 100% var(--stamp-step) repeat-y,
+    radial-gradient(
+        circle at 100% 50%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      100% 0 / 100% var(--stamp-step) repeat-y,
+    linear-gradient(#000, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(
+        circle at 50% 0,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 0 / var(--stamp-step) 100% repeat-x,
+    radial-gradient(
+        circle at 50% 100%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 100% / var(--stamp-step) 100% repeat-x,
+    radial-gradient(
+        circle at 0 50%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      0 0 / 100% var(--stamp-step) repeat-y,
+    radial-gradient(
+        circle at 100% 50%,
+        transparent 0 calc(var(--stamp-notch) - 0.35px),
+        #000 var(--stamp-notch)
+      )
+      100% 0 / 100% var(--stamp-step) repeat-y,
+    linear-gradient(#000, #000);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.stamp-button::after {
+  content: "";
+  position: absolute;
+  inset: var(--stamp-frame-inset);
+  z-index: -1;
+  border: 1.5px solid var(--stamp-frame);
+  border-radius: 2px 2px 9px 2px;
+  pointer-events: none;
+}
+
+.stamp-button:hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: drop-shadow(4px 4px 0 var(--stamp-shadow));
+}
+
+.stamp-button:active:not(:disabled) {
+  translate: 0 1px;
+  filter: drop-shadow(1px 1px 0 var(--stamp-shadow));
+}
+
+.stamp-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pc-primary) 70%, transparent);
+  outline-offset: 4px;
+}
+
+/* 每种按钮色对应一张不同底色的邮票 */
+.stamp-button--primary {
+  --stamp-bg: var(--pc-primary);
+  --stamp-ink: var(--pc-cream);
+}
+
+.stamp-button--secondary {
+  --stamp-bg: var(--pc-white);
+  --stamp-ink: var(--pc-ink);
+}
+
+.stamp-button--teal {
+  --stamp-bg: var(--pc-teal);
+  --stamp-ink: var(--pc-cream);
+}
+
+.stamp-button--yellow {
+  --stamp-bg: var(--pc-yellow);
+  --stamp-ink: var(--pc-on-light);
+}
+
+.stamp-button--outline {
+  --stamp-bg: color-mix(in srgb, var(--pc-blue) 9%, var(--pc-white));
+  --stamp-ink: var(--pc-ink);
+  --stamp-frame: color-mix(in srgb, var(--pc-ink) 36%, transparent);
+}
+
+.stamp-button--destructive {
+  --stamp-bg: hsl(var(--destructive));
+  --stamp-ink: hsl(var(--destructive-foreground));
+}
+
+/* 紧凑邮票：用于导航等空间有限的位置 */
+.stamp-button--compact {
+  --stamp-notch: 2px;
+  --stamp-step: 8px;
+  --stamp-frame-inset: 3px;
+}

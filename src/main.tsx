@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AppProvider } from "@/lib/app-context";
+import ErrorBoundary from "@/components/layout/ErrorBoundary";
 import "@/index.css";
 
 // 生产环境注册 PWA service worker；dev 下不注册，避免缓存干扰热更新。
@@ -17,9 +18,11 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <AppProvider>
-        <App />
-      </AppProvider>
+      <ErrorBoundary>
+        <AppProvider>
+          <App />
+        </AppProvider>
+      </ErrorBoundary>
     </BrowserRouter>
   </StrictMode>,
 );

@@ -17,13 +17,10 @@ export function ModGroupHeader({
 }) {
   return (
     <div className={className}>
-      <span
-        className={badgeClassName}
-        style={modBadgeStyle(MOD_COLORS[mod])}
-      >
+      <span className={badgeClassName} style={modBadgeStyle(MOD_COLORS[mod])}>
         {MOD_DISPLAY[mod] ?? mod}
       </span>
-      <span className="text-xs text-(--pc-slate)">{count} 张图</span>
+      <span className="staff-mod-count text-xs text-(--pc-slate)">{count} 张图</span>
     </div>
   );
 }

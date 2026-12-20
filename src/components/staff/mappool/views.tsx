@@ -1,11 +1,5 @@
-import { memo, useState, type ReactElement } from "react";
-import {
-  CircleArrowRight,
-  Clipboard,
-  Download,
-  Globe,
-  MessageSquare,
-} from "lucide-react";
+import { memo, useState, type CSSProperties, type ReactElement } from "react";
+import { CircleArrowRight, Clipboard, Download, Globe, MessageSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,7 +27,6 @@ import { ReplayPlayButton } from "@/components/mappool/ReplayPlayButton";
 /** 表格 / 卡片视图共用的操作回调 */
 export interface MapViewActions {
   onComment: (m: MapSelection) => void;
-  onToggleApproved: (m: MapSelection) => void;
   onTogglePadding: (m: MapSelection) => void;
   onAdjust: (m: MapSelection) => void;
   onDelete: (m: MapSelection) => void;
@@ -126,10 +119,14 @@ export const MapTableView = memo(function MapTableView({
   groups,
   commentsByMap,
   actions,
+  selectedIds,
+  onToggleSelect,
 }: {
   groups: { mod: string; items: MapSelection[] }[];
   commentsByMap: Record<string, MapComment[]>;
   actions: MapViewActions;
+  selectedIds: Set<number>;
+  onToggleSelect: (id: number) => void;
 }) {
   const [activeMap, setActiveMap] = useState<MapSelection | null>(null);
   return (
@@ -138,16 +135,25 @@ export const MapTableView = memo(function MapTableView({
         {groups.map((g) => {
           const modColor = MOD_COLORS[g.mod] ?? "#666";
           return (
-            <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
+            <section
+              key={g.mod}
+              id={`mod-section-${g.mod}`}
+              className="staff-map-table-section scroll-mt-24"
+              style={{ "--map-accent": modColor } as CSSProperties}
+            >
               {/* 分组标题：MOD 徽章 + 数量 + 右侧悬浮统计（和卡片视图一致） */}
-              <div className="mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                <ModGroupHeader mod={g.mod} count={g.items.length} />
+              <div className="staff-map-group__head mb-2 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <ModGroupHeader
+                  mod={g.mod}
+                  count={g.items.length}
+                  badgeClassName="staff-mod-badge"
+                />
                 {(() => {
                   const s = groupStats(g.items);
                   return (
                     <HoverCard openDelay={150} closeDelay={0}>
                       <HoverCardTrigger asChild>
-                        <span className="flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
+                        <span className="staff-map-group__stats flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
                           <span>
                             ★ <b className="font-bold text-pc-primary">{fmt(s.avgStar)}</b>
                           </span>
@@ -164,12 +170,13 @@ export const MapTableView = memo(function MapTableView({
                   );
                 })()}
               </div>
-              <PaperTable minWidth={1320} fixed>
+              <PaperTable minWidth={1370} fixed>
                 <Thead>
                   <tr
                     className="[&_th]:text-inherit"
                     style={{ backgroundColor: modColor, color: modFg(modColor) }}
                   >
+                    <Th className="w-12">选择</Th>
                     <Th className="w-20">MOD</Th>
                     <Th className="w-24">BID</Th>
                     <Th className="w-24">封面</Th>
@@ -194,6 +201,18 @@ export const MapTableView = memo(function MapTableView({
                         onContextMenu={() => setActiveMap(m)}
                         className="group border-b border-(--pc-border)/60 hover:bg-(--pc-paper)"
                       >
+                        <td className="px-3 py-2.5">
+                          {!m.approved ? (
+                            <Checkbox
+                              checked={selectedIds.has(m.id)}
+                              onCheckedChange={() => onToggleSelect(m.id)}
+                              aria-label={`选择 ${m.title}`}
+                              className="h-5 w-5"
+                            />
+                          ) : (
+                            <span className="text-xs text-(--pc-faint)">—</span>
+                          )}
+                        </td>
                         <td className="relative overflow-visible px-3 py-2.5">
                           <span className="relative inline-flex items-start">
                             <span
@@ -228,12 +247,12 @@ export const MapTableView = memo(function MapTableView({
                               <img
                                 src={m.coverUrl}
                                 alt=""
-                                className="h-10 w-16 rounded-md object-cover"
+                                className="staff-map-thumb h-10 w-16 object-cover"
                                 loading="lazy"
                                 decoding="async"
                               />
                             ) : (
-                              <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
+                              <div className="staff-map-thumb h-10 w-16 bg-pc-yellow/30" />
                             )}
                             <ReplayPlayButton
                               map={m}
@@ -415,19 +434,28 @@ const MapCardItem = memo(function MapCardItem({
   onContextMenu: () => void;
 }) {
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
+  const cardStyle = {
+    "--map-accent": modColor,
+    ...(map.approved ? { borderLeftColor: "var(--pc-teal)" } : {}),
+  } as CSSProperties;
   return (
     <Card
       data-map-id={map.id}
       onContextMenu={onContextMenu}
       // 渲染级虚拟化：视口外的卡片跳过布局/绘制，DOM 与交互结构保持不变
       className={cn(
-        "group relative scroll-mt-24 overflow-hidden p-0 [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
+        "staff-map-card group relative scroll-mt-24 overflow-hidden p-0 [content-visibility:auto] [contain-intrinsic-size:auto_320px]",
         map.approved && "border-l-8",
       )}
-      style={map.approved ? { borderLeftColor: "var(--pc-teal)" } : undefined}
+      style={cardStyle}
     >
       {/* Cover strip */}
-      <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
+      <div
+        className="staff-map-card__cover relative h-24 w-full overflow-hidden"
+        style={{
+          backgroundImage: `radial-gradient(circle at 78% 24%, rgba(255, 253, 249, 0.38) 0 16%, transparent 17%), repeating-linear-gradient(118deg, transparent 0 10px, rgba(45, 45, 45, 0.06) 10px 12px), linear-gradient(135deg, color-mix(in srgb, ${modColor} 42%, var(--pc-paper)), color-mix(in srgb, ${modColor} 16%, var(--pc-white)))`,
+        }}
+      >
         {map.coverUrl && (
           <img
             src={map.coverUrl}
@@ -439,12 +467,12 @@ const MapCardItem = memo(function MapCardItem({
         )}
         <ReplayPlayButton map={map} onPreview={actions.onPreview} variant="card" />
         {map.approved && (
-          <span className="absolute right-3 top-2 rounded-lg bg-pc-teal/90 px-2 py-0.5 text-xs font-bold text-pc-cream">
+          <span className="staff-map-state staff-map-state--approved absolute right-2 top-2">
             过审
           </span>
         )}
         {map.padding && (
-          <span className="absolute left-2 top-2 flex items-center gap-1 rounded-lg bg-[#e0a47e]/90 px-2 py-0.5 text-xs font-bold text-(--pc-on-light)">
+          <span className="staff-map-state staff-map-state--padding absolute left-2 top-2 flex items-center gap-1">
             <CircleArrowRight className="h-3.5 w-3.5" />
             测图中
           </span>
@@ -461,14 +489,11 @@ const MapCardItem = memo(function MapCardItem({
         </div>
       </div>
 
-      <div className="p-4">
+      <div className="staff-map-card__body p-4">
         {/* Header row */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="text-xl font-bold leading-none"
-              style={{ color: modTextOnPaper(modColor) }}
-            >
+            <span className="staff-map-mod" style={{ color: modTextOnPaper(modColor) }}>
               {modBase(map)}
               {map.modPosition != null ? ` ${map.modPosition}` : ""}
             </span>
@@ -487,7 +512,7 @@ const MapCardItem = memo(function MapCardItem({
                   }
                 }}
                 title="批量选择"
-                className="grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                className="staff-map-action grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
               >
                 <Checkbox checked={selected} className="pointer-events-none" />
               </span>
@@ -499,7 +524,7 @@ const MapCardItem = memo(function MapCardItem({
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Sayobot 下载"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="staff-map-action grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
                 >
                   <Download className="h-3.5 w-3.5" />
                 </a>
@@ -515,7 +540,7 @@ const MapCardItem = memo(function MapCardItem({
                   target="_blank"
                   rel="noreferrer"
                   aria-label="打开 osu beatmap web"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="staff-map-action grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
                 >
                   <Globe className="h-3.5 w-3.5" />
                 </a>
@@ -529,7 +554,7 @@ const MapCardItem = memo(function MapCardItem({
                 <a
                   href={`osu://b/${map.beatmapId}`}
                   aria-label={`osu direct 打开 ${map.beatmapId}`}
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="staff-map-action grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
                 >
                   <OsuIcon className="h-3.5 w-3.5" />
                 </a>
@@ -545,7 +570,7 @@ const MapCardItem = memo(function MapCardItem({
                 <button
                   onClick={() => actions.onCopyBid(map)}
                   title="复制 BID"
-                  className="grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                  className="staff-map-action grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
                 >
                   <Clipboard className="h-3.5 w-3.5" />
                 </button>
@@ -560,7 +585,11 @@ const MapCardItem = memo(function MapCardItem({
         </div>
 
         {/* Title */}
-        <MapInfo map={map} />
+        <MapInfo
+          map={map}
+          titleClassName="staff-map-title mt-2 line-clamp-2 text-(--pc-ink)"
+          metaClassName="staff-map-meta text-xs text-(--pc-faint)"
+        />
 
         {/* Stats */}
         <MapStatsGrid
@@ -569,15 +598,15 @@ const MapCardItem = memo(function MapCardItem({
         />
 
         {/* Nominator */}
-        <div className="mt-3 flex items-center gap-2">
+        <div className="staff-map-nominator mt-3 flex items-center gap-2">
           {map.selectedByAvatar || osuAvatarUrl(map.selectedBy) ? (
             <img
               src={map.selectedByAvatar || osuAvatarUrl(map.selectedBy)}
               alt=""
-              className="h-6 w-6 rounded-full object-cover"
+              className="staff-map-avatar h-6 w-6 rounded-full object-cover"
             />
           ) : (
-            <div className="grid h-6 w-6 place-items-center rounded-full bg-pc-yellow/30 text-[10px] font-bold text-(--pc-ink)">
+            <div className="staff-map-avatar grid h-6 w-6 place-items-center rounded-full bg-pc-yellow/30 text-[10px] font-bold text-(--pc-ink)">
               {(map.selectedByUsername || map.selectedBy || "?").slice(0, 1)}
             </div>
           )}
@@ -589,7 +618,7 @@ const MapCardItem = memo(function MapCardItem({
               <button
                 onClick={() => actions.onComment(map)}
                 title="添加评论"
-                className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition hover:text-pc-primary"
+                className="staff-map-action ml-auto grid h-7 w-7 place-items-center rounded-full bg-(--pc-paper) text-(--pc-faint) transition"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
               </button>
@@ -601,11 +630,7 @@ const MapCardItem = memo(function MapCardItem({
         </div>
 
         {/* Note */}
-        {map.comment && (
-          <p className="mt-2 rounded-lg bg-(--pc-paper) px-2 py-1 text-xs text-(--pc-faint)">
-            备注：{map.comment}
-          </p>
-        )}
+        {map.comment && <p className="staff-map-note mt-2 text-xs">备注：{map.comment}</p>}
 
         {/* Comments preview */}
         {comments.length > 0 && (
@@ -615,7 +640,7 @@ const MapCardItem = memo(function MapCardItem({
                 <HoverCardTrigger asChild>
                   <button
                     onClick={() => actions.onComment(map)}
-                    className="flex items-center gap-1.5 rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-2 py-1 text-left transition hover:-translate-y-0.5"
+                    className="flex items-center gap-1.5 rounded-[4px_4px_10px_4px] border-2 border-(--pc-border) bg-(--pc-white) px-2 py-1 text-left transition hover:-translate-y-0.5"
                   >
                     <UserAvatar
                       username={c.username}
@@ -694,18 +719,14 @@ export const MapCardView = memo(function MapCardView({
       <div className="mt-4 flex flex-col gap-8">
         {groups.map((g) => (
           <section key={g.mod} id={`mod-section-${g.mod}`} className="scroll-mt-24">
-            <div className="mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <ModGroupHeader
-                mod={g.mod}
-                count={g.items.length}
-                badgeClassName="rounded-xl px-3 py-1 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)]"
-              />
+            <div className="staff-map-group__head mb-3 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <ModGroupHeader mod={g.mod} count={g.items.length} badgeClassName="staff-mod-badge" />
               {(() => {
                 const s = groupStats(g.items);
                 return (
                   <HoverCard openDelay={150} closeDelay={0}>
                     <HoverCardTrigger asChild>
-                      <span className="flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
+                      <span className="staff-map-group__stats flex cursor-help flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--pc-slate) sm:ml-auto">
                         <span>
                           ★ <b className="font-bold text-pc-primary">{fmt(s.avgStar)}</b>
                         </span>

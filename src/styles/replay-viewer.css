@@ -1,0 +1,160 @@
+/* Replay 预览弹窗：桌面端左画面 + 右侧信息栏，高度按 16:9 画面反推 */
+@media (min-width: 1280px) {
+  .replay-preview-layout {
+    height: min(calc((min(1440px, 100vw - 1.5rem) - 384px) * 0.5625), calc(100dvh - 1.5rem));
+  }
+}
+
+/* 弹窗右侧信息栏：滚动条收细，避免抢占纸面视觉 */
+.replay-info-scroll {
+  scrollbar-color: var(--pc-border) transparent;
+  scrollbar-width: thin;
+}
+
+.replay-info-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.replay-info-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: var(--pc-border);
+}
+
+/* 评论输入框：空内容时保持单行高度，输入多行后随内容自然长高 */
+.replay-comment-input {
+  max-height: 7rem;
+  min-height: 2.5rem;
+  field-sizing: content;
+}
+
+/* 播放进度 / 音量滑杆：同一套纸艺配色，--replay-fill 表示已播放比例 */
+.replay-range {
+  --replay-fill: 0%;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.replay-range:focus-visible {
+  border-radius: 999px;
+  outline: 2px solid rgba(92, 184, 165, 0.85);
+  outline-offset: 4px;
+}
+
+.replay-range:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.replay-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--pc-teal) 0%,
+    var(--pc-teal) var(--replay-fill),
+    rgba(255, 255, 255, 0.22) var(--replay-fill),
+    rgba(255, 255, 255, 0.22) 100%
+  );
+}
+
+.replay-range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border: 2px solid var(--pc-teal);
+  border-radius: 50%;
+  background: #fffdf9;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+  -webkit-appearance: none;
+}
+
+.replay-range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.replay-range:active::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.replay-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.replay-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--pc-teal);
+}
+
+.replay-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--pc-teal);
+  border-radius: 50%;
+  background: #fffdf9;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.replay-range:hover::-moz-range-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* 音量滑杆更短、更细，视觉权重低于播放进度 */
+.replay-range--volume::-webkit-slider-runnable-track {
+  height: 3px;
+}
+
+.replay-range--volume::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -3.5px;
+}
+
+.replay-range--volume::-moz-range-track,
+.replay-range--volume::-moz-range-progress {
+  height: 3px;
+}
+
+.replay-range--volume::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+}
+
+/* 触屏上放大滑杆的命中区，画面不至于改变视觉尺寸 */
+@media (pointer: coarse) {
+  .replay-range {
+    height: 26px;
+  }
+
+  .replay-range::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+  }
+
+  .replay-range--volume::-webkit-slider-thumb {
+    margin-top: -5.5px;
+  }
+
+  .replay-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+  }
+}

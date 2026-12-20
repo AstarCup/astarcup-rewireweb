@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /** HoverCard / Popover 共用的浮层外观（宽度策略由各自追加，避免改变 Popover 的尺寸行为） */
 export const CONTENT_BASE =
-  "z-50 rounded-xl border-2 border-(--pc-border) bg-(--pc-white) p-4 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)] outline-none";
+  "paper-pop-in z-50 rounded-[7px_7px_18px_7px] border-2 border-(--pc-border) bg-(--pc-white) p-4 text-(--pc-ink) shadow-[4px_4px_0px_rgba(0,0,0,0.1)] outline-none";
 /** HoverCard 内容按文本宽度自适应，且不超过视口 */
 const HOVER_CARD_WIDTH = "w-max max-w-[calc(100vw-1.5rem)]";
 
@@ -33,6 +33,7 @@ const HoverCardContent = React.forwardRef<
   <HoverCardPrimitive.Portal>
     <HoverCardPrimitive.Content
       ref={ref}
+      data-slot="hover-card-content"
       align={align}
       sideOffset={sideOffset}
       className={cn(CONTENT_BASE, HOVER_CARD_WIDTH, className)}

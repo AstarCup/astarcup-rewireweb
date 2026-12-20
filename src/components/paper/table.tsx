@@ -16,13 +16,14 @@ export function PaperTable({
 }) {
   return (
     <div
+      data-slot="paper-table"
       className={cn(
-        "overflow-x-auto rounded-2xl bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)]",
+        "overflow-x-auto rounded-[8px_8px_22px_8px] border-2 border-(--pc-border) bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)]",
         className,
       )}
     >
       <table
-        className={cn("w-full text-left text-sm", fixed && "table-fixed")}
+        className={cn("paper-table w-full text-left text-sm", fixed && "table-fixed")}
         style={{ minWidth }}
       >
         {children}

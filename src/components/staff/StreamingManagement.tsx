@@ -115,6 +115,13 @@ export default function StreamingManagement() {
     setStaffUsername((v) => v || user.username);
   }, [user]);
 
+  const resetApplyForm = () => {
+    setRoomId("");
+    setRole("referee");
+    setStaffOsuId(user?.osuId ?? "");
+    setStaffUsername(user?.username ?? "");
+  };
+
   const refetch = () => {
     void rooms.load();
     void assignments.load();
@@ -178,6 +185,7 @@ export default function StreamingManagement() {
     if (res.ok) {
       toast({ title: "已申请加入房间" });
       setApplyOpen(false);
+      resetApplyForm();
       refetch();
     } else {
       toast({ variant: "destructive", title: "申请失败" });
@@ -212,7 +220,13 @@ export default function StreamingManagement() {
             includeAll
             className="w-36"
           />
-          <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
+          <Dialog
+            open={applyOpen}
+            onOpenChange={(open) => {
+              setApplyOpen(open);
+              if (!open) resetApplyForm();
+            }}
+          >
             <DialogTrigger asChild>
               <Button variant="primary">申请加入房间</Button>
             </DialogTrigger>
@@ -285,7 +299,7 @@ export default function StreamingManagement() {
       ) : (
         <div>
           {seasonRooms.length === 0 && (
-            <EmptyHint className="rounded-2xl bg-(--pc-white) p-6 text-center text-sm text-(--pc-faint) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]">
+            <EmptyHint>
               {activeSeason === "all" ? "还没有玩家预约的房间。" : "当前赛季还没有玩家预约的房间。"}
             </EmptyHint>
           )}
@@ -342,7 +356,7 @@ export default function StreamingManagement() {
                           disabled={roleBusy === `${room.id}-${r}`}
                           title={mine ? "点击取消加入" : `点击加入${ROLE_LABEL[r]}`}
                           className={cn(
-                            "flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150",
+                            "flex items-center gap-1.5 rounded-[4px_4px_10px_4px] border-2 px-3 py-1 text-xs font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150",
                             mine
                               ? "border-pc-teal bg-pc-teal text-pc-cream"
                               : "border-(--pc-border) bg-(--pc-white) text-(--pc-slate) hover:-translate-y-0.5 hover:border-pc-teal hover:text-pc-teal",
@@ -362,7 +376,7 @@ export default function StreamingManagement() {
                       {people.map((a) => (
                         <span
                           key={a.id}
-                          className="flex items-center gap-1.5 rounded-full border border-(--pc-border) bg-(--pc-paper) py-0.5 pl-0.5 pr-2 text-xs"
+                          className="flex items-center gap-1.5 rounded-[4px_4px_10px_4px] border border-(--pc-border) bg-(--pc-paper) py-0.5 pl-0.5 pr-2 text-xs"
                         >
                           <img
                             src={osuAvatarUrl(a.staffOsuId)}
@@ -388,7 +402,7 @@ export default function StreamingManagement() {
 
           <SectionTitle className="mt-8 mb-0">人员安排列表</SectionTitle>
           {list.length === 0 ? (
-            <EmptyHint className="py-8">暂无安排。</EmptyHint>
+            <EmptyHint>暂无安排。</EmptyHint>
           ) : (
             <div className="mt-4 space-y-3">
               {list.map((a) => {

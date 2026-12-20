@@ -15,9 +15,10 @@ const DropdownMenuContent = React.forwardRef<
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
       ref={ref}
+      data-slot="dropdown-menu-content"
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[8rem] overflow-hidden rounded-xl border-2 border-(--pc-border) bg-(--pc-paper) p-1 " +
+        "paper-pop-in z-50 min-w-[8rem] overflow-hidden rounded-[7px_7px_18px_7px] border-2 border-(--pc-border) bg-(--pc-paper) p-1 " +
           "text-foreground shadow-[4px_4px_0px_rgba(0,0,0,0.14)]",
         className,
       )}
@@ -43,11 +44,7 @@ const DropdownMenuSeparator = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>
 >(({ className, ...props }, ref) => (
-  <DropdownMenuPrimitive.Separator
-    ref={ref}
-    className={menuSeparatorClass(className)}
-    {...props}
-  />
+  <DropdownMenuPrimitive.Separator ref={ref} className={menuSeparatorClass(className)} {...props} />
 ));
 DropdownMenuSeparator.displayName = DropdownMenuPrimitive.Separator.displayName;
 

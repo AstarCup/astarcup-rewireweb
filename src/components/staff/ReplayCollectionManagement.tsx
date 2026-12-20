@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/hooks/use-toast";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useApp } from "@/lib/app-context";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
+import { EmptyHint } from "@/components/staff/EmptyHint";
 import { api, qs, blob, downloadBlob } from "@/lib/api";
 import { SectionTitle } from "@/components/paper/paper";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -17,6 +19,7 @@ import { cn, fmt } from "@/lib/utils";
 
 export default function ReplayCollectionManagement() {
   const { user, settings } = useApp();
+  const confirm = useConfirm();
   const seasonOptions = buildSeasonOptions(settings);
   const [season, setSeason] = useState("");
   const [category, setCategory] = useState("全部");
@@ -25,7 +28,8 @@ export default function ReplayCollectionManagement() {
   const [uploaded, setUploaded] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [uploadingIds, setUploadingIds] = useState<Set<number>>(new Set());
+  const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [downloading, setDownloading] = useState(false);
 
   const poolReqRef = useRef(0);
@@ -86,6 +90,12 @@ export default function ReplayCollectionManagement() {
 
   // 回放页的 MOD 文案风格：Hidden (3)
   const modOptions = useMemo(() => modFilterOptions(maps, "display"), [maps]);
+  // 切换赛季/阶段后，若原来的 MOD 已不存在，自动回到「全部」，不要留下无效筛选
+  useEffect(() => {
+    if (modFilter !== "全部" && !modOptions.some((o) => o.key === modFilter)) {
+      setModFilter("全部");
+    }
+  }, [modFilter, modOptions]);
 
   const replayKey = (m: MapSelection) => {
     const s = m.season || curSeason;
@@ -110,26 +120,34 @@ export default function ReplayCollectionManagement() {
       toast({ variant: "destructive", title: "请上传 .osr 回放文件" });
       return;
     }
-    setBusy(m.id);
+    if (uploadingIds.has(m.id) || deletingIds.has(m.id)) return;
+    setUploadingIds((prev) => new Set(prev).add(m.id));
     void (async () => {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("filename", buildFilename(m));
-      fd.append("userId", user.osuId);
-      const res = await api.post<{ url: string }>("/api/replays", fd, { json: false });
-      setBusy(null);
-      if (res.ok) {
-        toast({ title: "上传成功" });
-        setUploaded((prev) => {
-          const key = replayKey(m);
-          const list = prev[key] ?? [];
-          return {
-            ...prev,
-            [key]: list.includes(user.username) ? list : [...list, user.username],
-          };
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("filename", buildFilename(m));
+        fd.append("userId", user.osuId);
+        const res = await api.post<{ url: string }>("/api/replays", fd, { json: false });
+        if (res.ok) {
+          toast({ title: "上传成功" });
+          setUploaded((prev) => {
+            const key = replayKey(m);
+            const list = prev[key] ?? [];
+            return {
+              ...prev,
+              [key]: list.includes(user.username) ? list : [...list, user.username],
+            };
+          });
+        } else {
+          toast({ variant: "destructive", title: "上传失败", description: res.error.message });
+        }
+      } finally {
+        setUploadingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(m.id);
+          return next;
         });
-      } else {
-        toast({ variant: "destructive", title: "上传失败" });
       }
     })();
   };
@@ -147,24 +165,42 @@ export default function ReplayCollectionManagement() {
 
   const deleteOwn = async (m: MapSelection) => {
     if (!user) return;
-    setBusy(m.id);
-    const res = await api.delete("/api/replays", {
-      filename: buildFilename(m),
-      userId: user.osuId,
-    });
-    setBusy(null);
-    if (res.ok) {
-      toast({ title: "已删除" });
-      setUploaded((prev) => {
-        const key = replayKey(m);
-        return {
-          ...prev,
-          [key]: (prev[key] ?? []).filter((u) => u !== user.username),
-        };
+    if (uploadingIds.has(m.id) || deletingIds.has(m.id)) return;
+    setDeletingIds((prev) => new Set(prev).add(m.id));
+    try {
+      const res = await api.delete("/api/replays", {
+        filename: buildFilename(m),
+        userId: user.osuId,
       });
-    } else {
-      toast({ variant: "destructive", title: "删除失败" });
+      if (res.ok) {
+        toast({ title: "已删除" });
+        setUploaded((prev) => {
+          const key = replayKey(m);
+          return {
+            ...prev,
+            [key]: (prev[key] ?? []).filter((u) => u !== user.username),
+          };
+        });
+      } else {
+        toast({ variant: "destructive", title: "删除失败", description: res.error.message });
+      }
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(m.id);
+        return next;
+      });
     }
+  };
+
+  const requestDeleteOwn = async (m: MapSelection) => {
+    const label = [m.artist, m.title].filter(Boolean).join(" - ") || m.version || "这张图";
+    const ok = await confirm({
+      title: "删除已上传回放",
+      description: `确定删除你在「${label}」上传的回放吗？此操作不可撤销。`,
+      confirmText: "确认删除",
+    });
+    if (ok) await deleteOwn(m);
   };
 
   const downloadAll = async () => {
@@ -190,8 +226,14 @@ export default function ReplayCollectionManagement() {
       <SectionTitle>已上传回放</SectionTitle>
 
       {/* Filters + actions */}
-      <div className="flex flex-wrap items-center gap-3">
-        <FilterSelect label="赛季" value={season} onValueChange={setSeason} placeholder="最新" className="w-36">
+      <div className="paper-toolbar flex flex-wrap items-center gap-3 p-3">
+        <FilterSelect
+          label="赛季"
+          value={season}
+          onValueChange={setSeason}
+          placeholder="最新"
+          className="w-36"
+        >
           {seasonOptions.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
@@ -227,7 +269,7 @@ export default function ReplayCollectionManagement() {
       ) : error ? (
         <ErrorBlock message={error} onRetry={() => void loadPool()} />
       ) : filtered.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--pc-faint)">当前条件下没有测图中的选图。</p>
+        <EmptyHint>当前条件下没有测图中的选图。</EmptyHint>
       ) : (
         <div className="mt-4 flex flex-col gap-8">
           {groups.map((g) => (
@@ -245,6 +287,8 @@ export default function ReplayCollectionManagement() {
                 {g.items.map((m) => {
                   const usernames = uploaded[replayKey(m)] ?? [];
                   const uploadedByMe = usernames.includes(user?.username ?? "");
+                  const isUploading = uploadingIds.has(m.id);
+                  const isDeleting = deletingIds.has(m.id);
                   return (
                     <Card
                       key={m.id}
@@ -295,19 +339,19 @@ export default function ReplayCollectionManagement() {
                           <Button
                             variant="primary"
                             size="sm"
-                            disabled={busy === m.id}
+                            disabled={isUploading || isDeleting}
                             onClick={() => pickFile(m)}
                           >
-                            {busy === m.id ? "上传中…" : "上传回放"}
+                            {isUploading ? "上传中…" : "上传回放"}
                           </Button>
                           {uploadedByMe && (
                             <Button
                               variant="destructive"
                               size="sm"
-                              disabled={busy === m.id}
-                              onClick={() => void deleteOwn(m)}
+                              disabled={isUploading || isDeleting}
+                              onClick={() => void requestDeleteOwn(m)}
                             >
-                              删除
+                              {isDeleting ? "删除中…" : "删除"}
                             </Button>
                           )}
                         </div>

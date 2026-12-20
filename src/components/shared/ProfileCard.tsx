@@ -1,9 +1,28 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import UserAvatar from "@/components/UserAvatar";
+import ClanBadge from "@/components/shared/ClanBadge";
+import { splitPlayerName } from "@/lib/utils";
+
+const ACCENTS = [
+  "var(--pc-teal)",
+  "var(--pc-yellow)",
+  "var(--pc-blue)",
+  "var(--pc-primary)",
+] as const;
+const TILTS = [-0.55, 0.35, -0.2, 0.6] as const;
+
+function hashString(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
 
 /**
- * 封面 + 悬挂头像 + 名字/副标题的资料卡。
- * 选手报名卡与 staff 联系卡共用同一份布局，差异部分通过插槽传入。
+ * 封面 + 悬挂头像 + 名字/副标题的纸质资料卡。
+ * 与选手名单卡片共用同一套视觉语言：照片纸框、叠层底纸、名字上方的战队纸签。
  */
 export default function ProfileCard({
   username,
@@ -29,43 +48,78 @@ export default function ProfileCard({
   /** 名字下方的整行内容（如 g0v0 绑定信息） */
   footer?: ReactNode;
 }) {
+  const seed = hashString(osuId);
+  const accent = ACCENTS[seed % ACCENTS.length];
+  const tilt = TILTS[seed % TILTS.length];
+  const { name, tag } = splitPlayerName(username);
+
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-(--pc-white) text-left shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]">
-      <div className="relative h-32 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
-        {coverUrl && (
-          <img
-            src={coverUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-          />
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/0 to-black/10" />
-        {coverTopLeft && (
-          <div className="absolute left-2 top-2 flex flex-col items-start gap-1">{coverTopLeft}</div>
-        )}
-        {coverTopRight && <div className="absolute right-2 top-2">{coverTopRight}</div>}
+    <div
+      className="paper-ticket paper-ticket--lift group/card flex h-full w-full flex-col text-left"
+      style={
+        {
+          "--paper-accent": accent,
+          "--paper-tilt": `${tilt}deg`,
+          "--roster-accent": accent,
+        } as CSSProperties
+      }
+    >
+      {/* 封面：一张带白边的照片，叠在底纸之上 */}
+      <div className="p-2.5 pb-0">
+        <div className="roster-card__cover-fallback relative h-32 w-full overflow-hidden rounded-[7px_7px_18px_7px] border-2 border-(--pc-border) sm:h-36">
+          {coverUrl && (
+            <img
+              src={coverUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2d2d2d]/35 via-transparent to-[#2d2d2d]/10" />
+          {coverTopLeft && (
+            <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
+              {coverTopLeft}
+            </div>
+          )}
+          {coverTopRight && <div className="absolute top-2 right-2">{coverTopRight}</div>}
+        </div>
       </div>
-      <div className="relative flex flex-1 flex-col px-3 pb-3 pt-2">
-        <UserAvatar
-          username={username}
-          avatarUrl={avatarUrl}
-          osuId={osuId}
-          className="absolute -top-8 right-3 h-16 w-16 rounded-xl border-4 border-(--pc-white) bg-(--pc-paper) shadow-[2px_2px_0px_rgba(0,0,0,0.08)]"
-          fallbackClassName="bg-pc-yellow/30 text-base font-bold text-(--pc-ink)"
-          uppercase
-        />
-        <div className="min-w-0 pr-20">
-          <p className="truncate text-[15px] font-bold leading-tight text-(--pc-ink)">{username}</p>
+
+      <div className="relative z-[2] -mt-7 flex flex-1 items-end gap-3 px-4 pb-4">
+        <span className="relative shrink-0">
+          <span
+            aria-hidden
+            className="absolute inset-0 translate-x-1 translate-y-1 rounded-full bg-[var(--paper-accent)]"
+          />
+          <UserAvatar
+            username={name}
+            avatarUrl={avatarUrl}
+            osuId={osuId}
+            className="relative h-[60px] w-[60px] border-[3px] border-(--pc-white) shadow-[2px_2px_0px_rgba(0,0,0,0.12)]"
+            fallbackClassName="bg-pc-yellow/30 text-lg font-black text-(--pc-ink)"
+            uppercase
+          />
+        </span>
+        <div className="relative min-w-0 flex-1 pb-0.5">
+          {tag && (
+            <ClanBadge
+              tag={tag}
+              accent={accent}
+              className="absolute bottom-full left-0 z-10 mb-1 -rotate-2"
+            />
+          )}
+          <p className="truncate text-[18px] leading-tight font-black text-(--pc-ink)" title={name}>
+            {name}
+          </p>
           {subtitle != null && (
             <p className={subtitleClassName ?? "mt-1 truncate text-xs text-(--pc-faint)"}>
               {subtitle}
             </p>
           )}
         </div>
-        {footer}
       </div>
+      {footer && <div className="px-4 pb-4">{footer}</div>}
     </div>
   );
 }

@@ -12,6 +12,9 @@
 }
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
   * {
     border-color: hsl(var(--border));
   }
@@ -19,6 +22,14 @@
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   ::selection {
     background: #f5c040;
@@ -31,17 +42,23 @@
   a,
   [role="button"]:not([aria-disabled="true"]) {
     scale: 1;
-    transition: scale 200ms ease-out;
+    transition: scale var(--motion-fast) var(--ease-paper);
   }
-  button:not(:disabled):hover,
-  a:hover,
-  [role="button"]:not([aria-disabled="true"]):hover {
-    scale: 1.01;
+  @media (hover: hover) and (pointer: fine) {
+    button:not(:disabled):hover,
+    a:hover,
+    [role="button"]:not([aria-disabled="true"]):hover {
+      scale: 1.01;
+    }
   }
   button:not(:disabled):active,
   a:active,
   [role="button"]:not([aria-disabled="true"]):active {
     scale: 0.98;
+  }
+  :where(a, button, [role="button"], summary):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--pc-primary) 72%, transparent);
+    outline-offset: 3px;
   }
   /* ---- 全局滚动条样式（Paper Craft 风格） ---- */
   * {

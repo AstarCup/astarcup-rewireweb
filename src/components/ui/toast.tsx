@@ -34,10 +34,10 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "pointer-events-auto w-full max-w-md rounded-2xl border-2 border-(--pc-border) bg-(--pc-paper)",
+        "pointer-events-auto w-full max-w-md rounded-[8px_8px_20px_8px] border-2 border-(--pc-border) bg-(--pc-paper)",
         "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200",
         "data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
-        "data-[ending-style]:scale-95 data-[ending-style]:opacity-0",
+        "data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[limited]:hidden",
         className,
       )}
       {...props}

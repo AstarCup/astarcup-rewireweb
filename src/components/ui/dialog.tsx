@@ -14,14 +14,11 @@ const DialogPortal = DialogPrimitive.Portal;
 const DialogClose = DialogPrimitive.Close;
 
 /** 移动端：底部滑出抽屉；桌面端：居中弹窗。两者底层都是 Radix Dialog，context 互通。 */
-const Dialog = ({
-  children,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) => {
+const Dialog = ({ children, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) => {
   const isMobile = useIsMobile();
   if (isMobile) {
     return (
-      <DrawerPrimitive.Root shouldScaleBackground={false} {...props}>
+      <DrawerPrimitive.Root shouldScaleBackground={false} autoFocus {...props}>
         {children}
       </DrawerPrimitive.Root>
     );
@@ -36,17 +33,13 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn(
-      "fixed inset-0 z-50 bg-(--pc-ink)/60 data-[state=open]:animate-in",
-      className,
-    )}
+    className={cn("paper-overlay-in fixed inset-0 z-50 bg-(--pc-ink)/60", className)}
     {...props}
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
-const CONTENT_BASE =
-  "z-50 grid gap-4 bg-(--pc-paper) paper-texture outline-none";
+const CONTENT_BASE = "z-50 grid gap-4 bg-(--pc-paper) paper-texture outline-none";
 
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
@@ -60,24 +53,22 @@ const DialogContent = React.forwardRef<
   // 移动端抽屉里，调用点针对居中弹窗的尺寸/内边距/滚动类会破坏抽屉布局，过滤掉
   const mobileClassName = className
     ?.split(/\s+/)
-    .filter(
-      (c) => {
-        const bare = c.replace(/^(max|min)-\[[^\]]+\]:/, "");
-        return (
-          !/^max-w-/.test(bare) &&
-          !/^max-h-/.test(bare) &&
-          !/^overflow-/.test(bare) &&
-          !/^(p|px|py|pt|pb|pl|pr)-\d/.test(bare) &&
-          !/^max-\[767px\]/.test(c)
-        );
-      },
-    )
+    .filter((c) => {
+      const bare = c.replace(/^(max|min)-\[[^\]]+\]:/, "");
+      return (
+        !/^max-w-/.test(bare) &&
+        !/^max-h-/.test(bare) &&
+        !/^overflow-/.test(bare) &&
+        !/^(p|px|py|pt|pb|pl|pr)-\d/.test(bare) &&
+        !/^max-\[767px\]/.test(c)
+      );
+    })
     .join(" ");
 
   const closeButton = (
     <DialogPrimitive.Close
       className={cn(
-        "absolute right-4 top-4 z-10 rounded-lg p-1 opacity-70 transition hover:opacity-100 hover:-translate-y-0.5 focus:outline-none",
+        "paper-close-button absolute right-4 top-3 z-10 grid h-8 w-8 place-items-center rounded-full border-2 border-(--pc-border) bg-(--pc-white) shadow-[2px_2px_0_rgba(45,45,45,0.12)] transition hover:-translate-y-0.5 hover:border-pc-primary focus:outline-none",
         closeClassName,
       )}
     >
@@ -97,6 +88,7 @@ const DialogContent = React.forwardRef<
         <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-(--pc-ink)/60" />
         <DrawerPrimitive.Content
           ref={ref}
+          data-slot="dialog-sheet"
           className={cn(
             CONTENT_BASE,
             // 从下往上滑出：无外边框，仅顶部描边 + 阴影勾勒轮廓
@@ -104,7 +96,7 @@ const DialogContent = React.forwardRef<
             // 避免抽屉拖拽手势与内容滚动冲突。
             "fixed inset-x-0 bottom-0 mx-auto flex w-[calc(100%-1rem)] max-w-[32rem] flex-col " +
               "max-h-[min(85dvh,calc(100dvh-1rem))] overflow-hidden " +
-              "rounded-t-3xl border-t-2 border-x-2 border-(--pc-border) " +
+              "rounded-t-[12px] border-t-2 border-x-2 border-(--pc-border) " +
               "shadow-[0_-4px_16px_rgba(0,0,0,0.12)] pb-[max(1rem,env(safe-area-inset-bottom))]",
             mobileClassName,
           )}
@@ -130,12 +122,13 @@ const DialogContent = React.forwardRef<
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-slot="dialog-content"
         className={cn(
           CONTENT_BASE,
           "fixed left-1/2 top-1/2 w-[calc(100%-1.5rem)] max-w-lg " +
             "max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain " +
-            "-translate-x-1/2 -translate-y-1/2 p-4 sm:p-6 rounded-2xl border-2 border-(--pc-border) " +
-            "shadow-[6px_6px_0px_rgba(0,0,0,0.14)] duration-200 data-[state=open]:animate-in",
+            "paper-dialog-in -translate-x-1/2 -translate-y-1/2 p-4 pr-12 sm:p-6 sm:pr-12 rounded-[12px_12px_28px_12px] border-2 border-(--pc-border) " +
+            "shadow-[6px_6px_0px_rgba(0,0,0,0.14)]",
           className,
         )}
         {...props}

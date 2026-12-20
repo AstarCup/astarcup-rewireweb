@@ -5,8 +5,9 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
+      data-slot="card"
       className={cn(
-        "bg-(--pc-white) rounded-2xl shadow-[4px_4px_0px_rgba(0,0,0,0.08)] " +
+        "bg-(--pc-white) rounded-[8px_8px_22px_8px] border-2 border-(--pc-border) shadow-[4px_4px_0px_rgba(0,0,0,0.08)] " +
           "transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]",
         className,
       )}

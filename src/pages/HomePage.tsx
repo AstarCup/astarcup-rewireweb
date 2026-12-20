@@ -102,13 +102,13 @@ const community = [
 ];
 
 const cardBase =
-  "flex items-center gap-2.5 rounded-[22px] border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-2.5 " +
-  "shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-transform duration-200 hover:-translate-y-0.5";
+  "flex items-center gap-2.5 rounded-[6px_6px_18px_6px] border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-2.5 " +
+  "shadow-[3px_3px_0px_rgba(0,0,0,0.1),6px_6px_0px_rgba(245,192,64,0.28)] transition-transform duration-200 hover:-translate-y-0.5";
 
 const DECOR_COLORS = ["var(--pc-primary)", "var(--pc-teal)", "var(--pc-blue)", "var(--pc-yellow)"];
 
 const panelBase =
-  "rounded-2xl border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[4px_4px_0px_rgba(0,0,0,0.1)]";
+  "rounded-[8px_8px_22px_8px] border-2 border-(--pc-border) bg-(--pc-white) p-4 shadow-[4px_4px_0px_rgba(0,0,0,0.1),9px_9px_0px_rgba(92,184,165,0.28)]";
 
 /** 画布上一块：绝对像素定位 */
 function Piece({
@@ -218,7 +218,13 @@ export default function HomePage() {
     setSelectedSticker(res.data.id);
   };
 
-  const champion = [...winnersData.cards].sort((a, b) => a.rank - b.rank)[0];
+  // 取有数据的最新一季冠军，而不是把所有赛季混在一起按名次排序
+  const latestWinnerSeason = Array.from(new Set(winnersData.cards.map((c) => c.season)))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .at(-1);
+  const champion =
+    winnersData.cards.find((c) => c.season === latestWinnerSeason && c.rank === 1) ??
+    winnersData.cards.find((c) => c.rank === 1);
 
   // 每次刷新随机点亮 6 个字符（每行一个），用品牌色实心填充
   const [litChars] = useState(() =>
@@ -523,7 +529,7 @@ export default function HomePage() {
                     aria-hidden
                     className="absolute -top-[1000px] right-[24px] h-[1000px] w-[4px] rounded-full bg-(--pc-ink) opacity-25"
                   />
-                  <div className="relative flex items-center gap-2 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/98 px-3 py-2 shadow-[3px_3px_0px_rgba(0,0,0,0.1)]">
+                  <div className="relative flex items-center gap-2 rounded-[6px_6px_18px_6px] border-2 border-(--pc-border) bg-(--pc-white)/98 px-3 py-2 shadow-[3px_3px_0px_rgba(0,0,0,0.1),6px_6px_0px_rgba(245,192,64,0.28)]">
                     <UserAvatar
                       username={champion.playerName}
                       avatarUrl={champion.avatarUrl}
@@ -539,7 +545,7 @@ export default function HomePage() {
                       </span>
                     </span>
                     <Badge variant="yellow" className="text-[10px]">
-                      S1
+                      {champion.season.toUpperCase()}
                     </Badge>
                   </div>
                 </div>
@@ -706,7 +712,13 @@ export default function HomePage() {
               <Link
                 key={c.to}
                 to={c.to}
-                className={cn(cardBase, "min-h-14", i === eventCards.length - 1 && eventCards.length % 2 === 1 && "sm:col-span-1 col-span-2")}
+                className={cn(
+                  cardBase,
+                  "min-h-14",
+                  i === eventCards.length - 1 &&
+                    eventCards.length % 2 === 1 &&
+                    "sm:col-span-1 col-span-2",
+                )}
               >
                 <c.Icon className="h-6 w-6 shrink-0" style={{ color: c.color }} />
                 <span className="text-base font-bold text-(--pc-ink)">{c.label}</span>
@@ -743,7 +755,7 @@ export default function HomePage() {
                 href={c.href}
                 target="_blank"
                 rel="noreferrer"
-                className="min-h-8 rounded-full border-2 border-(--pc-border) bg-(--pc-white) px-3.5 py-1.5 text-xs font-bold text-(--pc-slate)"
+                className="min-h-8 rounded-[4px_4px_12px_4px] border-2 border-(--pc-border) bg-(--pc-white) px-3.5 py-1.5 text-xs font-bold text-(--pc-slate) shadow-[2px_2px_0_rgba(45,45,45,0.06)]"
               >
                 {c.label}
               </a>

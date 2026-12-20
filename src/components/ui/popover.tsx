@@ -14,13 +14,10 @@ const PopoverContent = React.forwardRef<
   <PopoverPrimitive.Portal>
     <PopoverPrimitive.Content
       ref={ref}
+      data-slot="popover-content"
       align={align}
       sideOffset={sideOffset}
-      className={cn(
-        CONTENT_BASE,
-        "data-[state=open]:animate-in data-[state=closed]:animate-out",
-        className,
-      )}
+      className={cn(CONTENT_BASE, className)}
       {...props}
     />
   </PopoverPrimitive.Portal>

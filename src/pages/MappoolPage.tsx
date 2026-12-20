@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Clipboard,
   Download,
@@ -16,11 +16,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "@/components/ui/popover";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useAsync } from "@/hooks/useFetch";
 import { useStoredState } from "@/hooks/useStoredState";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
@@ -28,13 +24,8 @@ import UserAvatar from "@/components/UserAvatar";
 import { copyText } from "@/lib/notify";
 import { api } from "@/lib/api";
 import { cn, fmt } from "@/lib/utils";
-import {
-  fmtLength,
-  groupMaps,
-  osuLink,
-  sayobotDownloadUrl,
-  starColor,
-} from "@/lib/mappool";
+import { safeLocalStorage } from "@/lib/storage";
+import { fmtLength, groupMaps, osuLink, sayobotDownloadUrl, starColor } from "@/lib/mappool";
 import { useApp } from "@/lib/app-context";
 import {
   CATEGORY_OPTIONS,
@@ -44,7 +35,7 @@ import {
   type MapSelection,
 } from "@/lib/types";
 import { MOD_COLORS, MOD_DISPLAY, modBadgeStyle, modBase, modFg, modTextOnPaper } from "@/lib/mods";
-import { EmptyState } from "@/components/paper/paper";
+import { EmptyState, PageHeader } from "@/components/paper/paper";
 import { PaperTable, Thead, Th } from "@/components/paper/table";
 import { BulkDownload, OppPoolButton } from "@/components/mappool/MapPoolTools";
 import { ReplayPlayButton } from "@/components/mappool/ReplayPlayButton";
@@ -73,10 +64,10 @@ const categoryStorage = {
   getItem: (key: string) => {
     const fromUrl = normalizeCategory(new URLSearchParams(window.location.search).get("category"));
     if (fromUrl) return fromUrl;
-    return normalizeCategory(localStorage.getItem(key)) ?? CATEGORY_OPTIONS[0].value;
+    return normalizeCategory(safeLocalStorage.getItem(key)) ?? CATEGORY_OPTIONS[0].value;
   },
-  setItem: (key: string, value: string) => localStorage.setItem(key, value),
-  removeItem: (key: string) => localStorage.removeItem(key),
+  setItem: (key: string, value: string) => safeLocalStorage.setItem(key, value),
+  removeItem: (key: string) => safeLocalStorage.removeItem(key),
 };
 
 /** 表格右上角的大号 Mod 全称装饰：用模组全称替代原来的小标签 */
@@ -109,9 +100,7 @@ function ModWordmark({ mod }: { mod: string }) {
           {words.map((word, index) => (
             <Fragment key={word + index}>
               {index > 0 && " "}
-              <span className={index === words.length - 1 ? "is-solid" : undefined}>
-                {word}
-              </span>
+              <span className={index === words.length - 1 ? "is-solid" : undefined}>{word}</span>
             </Fragment>
           ))}
         </span>
@@ -165,11 +154,7 @@ function GroupBackdrop({ mod }: { mod: string }) {
       className="mappool-group-backdrop pointer-events-none absolute inset-0 z-0"
       style={{ "--mappool-mod-ink": modTextOnPaper(color) } as CSSProperties}
     >
-      <span
-        className="mappool-group-backdrop__slab"
-        style={{ clipPath: slabClip }}
-        aria-hidden
-      />
+      <span className="mappool-group-backdrop__slab" style={{ clipPath: slabClip }} aria-hidden />
     </div>
   );
 }
@@ -237,7 +222,10 @@ function MapCard({
   /** 该图的 mod 主色：徽章底色 + 数据格 10% 底色都用它 */
   const modColor = MOD_COLORS[modBase(map)] ?? "#666";
   return (
-    <div className="group overflow-hidden rounded-2xl bg-(--pc-white) shadow-[4px_4px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)]">
+    <div
+      className="paper-ticket paper-ticket--lift reveal-on-scroll group overflow-hidden"
+      style={{ "--paper-accent": modColor } as CSSProperties}
+    >
       <div className="relative h-24 w-full overflow-hidden bg-gradient-to-br from-pc-teal/40 to-pc-blue/40">
         {map.coverUrl ? (
           <img
@@ -435,122 +423,115 @@ function MapTable({
         </tr>
       </Thead>
       <tbody>
-          {group.items.map((m) => {
-            const title = displayTitle(m, useUnicode);
-            const objs = m.moddedStats?.totalHitObjects;
-            return (
-              <tr
-                key={m.id}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (target.closest("a")) return;
-                  void copyText(String(m.beatmapId), " BID");
-                }}
-                title="点击复制 BID"
-                className="group cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
-              >
-                <td className="relative overflow-visible px-4 py-3">
-                  <span className="relative inline-flex items-start">
-                    <span
-                      className="text-sm font-bold"
-                      style={{ color: modTextOnPaper(MOD_COLORS[modBase(m)] ?? "#666") }}
-                    >
-                      {m.modGroup ?? "NM"}
-                      {m.modPosition ?? ""}
-                    </span>
-                    <div className="absolute left-full -top-6 ml-1 w-max max-w-[160px] z-1">
-                      <ModChips
-                        map={m}
-                        compact
-                        className="w-max rounded-md bg-(--pc-border) px-1 py-1"
-                      />
-                    </div>
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="relative h-10 w-16">
-                    {m.coverUrl ? (
-                      <img
-                        src={m.coverUrl}
-                        alt=""
-                        className="h-10 w-16 rounded-md object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
-                    )}
-                    <ReplayPlayButton
-                      map={m}
-                      onPreview={onPreview}
-                      variant="table"
-                      alwaysVisible
-                    />
-                    {(m.isOrigin || m.isCustome) && (
-                      <span className="absolute -right-1 -top-1 flex flex-col items-end gap-0.5">
-                        {m.isOrigin && (
-                          <Badge variant="blue" className="px-1 py-0 text-[9px] leading-tight">
-                            原创
-                          </Badge>
-                        )}
-                        {m.isCustome && (
-                          <Badge variant="yellow" className="px-1 py-0 text-[9px] leading-tight">
-                            定制
-                          </Badge>
-                        )}
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <a
-                    href={osuLink(m)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block font-bold text-(--pc-ink) transition-colors hover:text-pc-primary"
+        {group.items.map((m) => {
+          const title = displayTitle(m, useUnicode);
+          const objs = m.moddedStats?.totalHitObjects;
+          return (
+            <tr
+              key={m.id}
+              onClick={(e) => {
+                const target = e.target as HTMLElement;
+                if (target.closest("a")) return;
+                void copyText(String(m.beatmapId), " BID");
+              }}
+              title="点击复制 BID"
+              className="group cursor-pointer border-b border-(--pc-border)/60 transition-colors hover:bg-(--pc-paper)"
+            >
+              <td className="relative overflow-visible px-4 py-3">
+                <span className="relative inline-flex items-start">
+                  <span
+                    className="text-sm font-bold"
+                    style={{ color: modTextOnPaper(MOD_COLORS[modBase(m)] ?? "#666") }}
                   >
-                    {title}
-                  </a>
-                  {m.version && (
-                    <span className="mt-0.5 block text-xs text-(--pc-faint)">[{m.version}]</span>
+                    {m.modGroup ?? "NM"}
+                    {m.modPosition ?? ""}
+                  </span>
+                  <div className="absolute left-full -top-6 ml-1 w-max max-w-[160px] z-1">
+                    <ModChips
+                      map={m}
+                      compact
+                      className="w-max rounded-md bg-(--pc-border) px-1 py-1"
+                    />
+                  </div>
+                </span>
+              </td>
+              <td className="px-4 py-3">
+                <div className="relative h-10 w-16">
+                  {m.coverUrl ? (
+                    <img
+                      src={m.coverUrl}
+                      alt=""
+                      className="h-10 w-16 rounded-md object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="h-10 w-16 rounded-md bg-pc-yellow/30" />
                   )}
-                </td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.cs)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.ar)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.od)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.bpm)}</td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">
-                  {fmtLength(m.totalLength)}
-                </td>
-                <td className="px-4 py-3 font-sans text-(--pc-ink)">
-                  {m.maxCombo != null ? m.maxCombo : "-"}
-                </td>
-                {showObjs && (
-                  <td className="px-4 py-3 font-sans text-(--pc-ink)">{objs ?? "-"}</td>
-                )}
-                <td
-                  className="px-4 py-3 font-sans font-bold"
-                  style={{ color: starColor(m.starRating) }}
+                  <ReplayPlayButton map={m} onPreview={onPreview} variant="table" alwaysVisible />
+                  {(m.isOrigin || m.isCustome) && (
+                    <span className="absolute -right-1 -top-1 flex flex-col items-end gap-0.5">
+                      {m.isOrigin && (
+                        <Badge variant="blue" className="px-1 py-0 text-[9px] leading-tight">
+                          原创
+                        </Badge>
+                      )}
+                      {m.isCustome && (
+                        <Badge variant="yellow" className="px-1 py-0 text-[9px] leading-tight">
+                          定制
+                        </Badge>
+                      )}
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="px-4 py-3">
+                <a
+                  href={osuLink(m)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block font-bold text-(--pc-ink) transition-colors hover:text-pc-primary"
                 >
-                  {fmt(m.starRating)}★
-                </td>
-              </tr>
-            );
-          })}
+                  {title}
+                </a>
+                {m.version && (
+                  <span className="mt-0.5 block text-xs text-(--pc-faint)">[{m.version}]</span>
+                )}
+              </td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.cs)}</td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.ar)}</td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.od)}</td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmt(m.bpm)}</td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">{fmtLength(m.totalLength)}</td>
+              <td className="px-4 py-3 font-sans text-(--pc-ink)">
+                {m.maxCombo != null ? m.maxCombo : "-"}
+              </td>
+              {showObjs && <td className="px-4 py-3 font-sans text-(--pc-ink)">{objs ?? "-"}</td>}
+              <td
+                className="px-4 py-3 font-sans font-bold"
+                style={{ color: starColor(m.starRating) }}
+              >
+                {fmt(m.starRating)}★
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </PaperTable>
   );
 }
 
 export default function MappoolPage() {
-  const { settings, settingsLoaded } = useApp();
+  const { settings, settingsLoaded, refreshSettings } = useApp();
+  const [urlCategory] = useState<string | null>(() =>
+    normalizeCategory(new URLSearchParams(window.location.search).get("category")),
+  );
+  /** 用户在首次同步完成前已手动改过的筛选项，不被随后到达的 settings 覆盖 */
+  const seasonTouchedRef = useRef(false);
+  const categoryTouchedRef = useRef(false);
   // 首次载入(init=false)允许自动同步到最新赛季/当前阶段并持久化；之后(init=true)保持用户选择
   const [init, setInit] = useStoredState<boolean>("mappool_init", false, {
-    storage: localStorage,
+    storage: safeLocalStorage,
   });
-  // 首次挂载后落盘（不在初始化器里写副作用，否则 StrictMode 双调用会让 init 误为 true）
-  useEffect(() => {
-    setInit(true);
-  }, [setInit]);
 
   const [category, setCategory] = useStoredState<string>(
     "mappool_category",
@@ -558,17 +539,18 @@ export default function MappoolPage() {
     { storage: categoryStorage },
   );
   const [view, setView] = useStoredState<ViewMode>("mappool_view", "card", {
-    storage: localStorage,
+    storage: safeLocalStorage,
   });
   // 与旧版一致：原曲名开关在 localStorage 中存 "1" / "0"
   const [unicodeRaw, setUnicodeRaw] = useStoredState<string>("mappool_unicode", "0", {
-    storage: localStorage,
+    storage: safeLocalStorage,
   });
   const useUnicode = unicodeRaw === "1";
   const { openPreview, previewDialog } = useAutoReplayPreview();
 
   // 与全局「返回顶部」按钮同步：它出现时筛选按钮让位到左侧，未出现时右移到它的位置
   const [backToTopVisible, setBackToTopVisible] = useState(false);
+  const [retryingSettings, setRetryingSettings] = useState(false);
   useEffect(() => {
     const onScroll = () => setBackToTopVisible(window.scrollY > 320);
     onScroll();
@@ -580,35 +562,47 @@ export default function MappoolPage() {
   const [season, setSeason] = useStoredState<string>(
     "mappool_season",
     settings?.current_season || "",
-    { storage: localStorage },
+    { storage: safeLocalStorage },
   );
 
   const seasonSelectOptions = (() => {
     const pool = buildSeasonOptions(settings);
-    if (pool.length) return pool;
-    return season ? [{ value: season, label: season.toUpperCase() }] : [];
+    if (pool.length === 0) {
+      return season ? [{ value: season, label: season.toUpperCase() }] : [];
+    }
+    if (season && !pool.some((o) => o.value.toLowerCase() === season.toLowerCase())) {
+      return [...pool, { value: season, label: season.toUpperCase() }];
+    }
+    return pool;
   })();
 
-  // 仅在第一次载入时同步赛季到设置中的当前赛季，并持久化；之后保持用户选择
+  // 首次同步必须等 settings 真正返回；此前挂载就写 init 会让赛季一直为空。
   useEffect(() => {
-    if (init) return;
-    const cur = settings?.current_season;
-    if (cur && cur !== season) {
-      setSeason(cur);
+    if (init || !settingsLoaded || !settings) return;
+    const pool = buildSeasonOptions(settings);
+    const cur = (settings.current_season ?? "").trim().toLowerCase();
+    if (!seasonTouchedRef.current) {
+      if (cur) {
+        const matched = pool.find((o) => o.value.toLowerCase() === cur);
+        setSeason(matched?.value ?? cur);
+      } else if (pool.length > 0) {
+        setSeason(pool[pool.length - 1].value);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings?.current_season, season]);
-
-  // 仅在第一次载入时同步轮次到设置中的当前阶段（短码 → 类别长值），并持久化；之后保持用户选择
-  useEffect(() => {
-    if (init) return;
-    const stage = settings?.current_season_stage;
+    const stage = (settings.current_season_stage ?? "").trim().toLowerCase();
     const mapped = stage ? STAGE_TO_CATEGORY[stage] : undefined;
-    if (mapped && mapped !== category) {
+    if (!categoryTouchedRef.current && !urlCategory && mapped) {
       setCategory(mapped);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings?.current_season_stage, category]);
+    setInit(true);
+  }, [init, settingsLoaded, settings, urlCategory, setSeason, setCategory, setInit]);
+
+  const retrySettings = async () => {
+    if (retryingSettings) return;
+    setRetryingSettings(true);
+    await refreshSettings();
+    setRetryingSettings(false);
+  };
 
   // Reflect category in the URL（保留 path/hash 与其他 query 参数，便于分享深链）
   useEffect(() => {
@@ -625,19 +619,18 @@ export default function MappoolPage() {
   // settings 请求结束后即可按当前赛季/轮次拉取图池：
   // 即使 /api/settings 失败，也用 localStorage/默认赛季继续，避免永久停留在 loading。
   const settingsReady = settingsLoaded;
-  const seasonSettled = init || !settings?.current_season || season === settings?.current_season;
-  const stageMapped = settings?.current_season_stage
-    ? STAGE_TO_CATEGORY[settings.current_season_stage]
-    : undefined;
-  const categorySettled =
-    init || !settings?.current_season_stage || !stageMapped || category === stageMapped;
+  const settingsUnavailable = settingsReady && !settings && !season;
+  const curSeasonSetting = (settings?.current_season ?? "").trim().toLowerCase();
+  const seasonSettled =
+    init || !curSeasonSetting || season.trim().toLowerCase() === curSeasonSetting;
+  const stageSetting = (settings?.current_season_stage ?? "").trim().toLowerCase();
+  const stageMapped = stageSetting ? STAGE_TO_CATEGORY[stageSetting] : undefined;
+  const categorySettled = init || !stageMapped || category === stageMapped;
   const { data, loading, error, run } = useAsync<MapSelection[]>();
 
   const poolUrl = (s: string, c: string) =>
     "/api/map-selections" +
-    (s
-      ? `?season=${encodeURIComponent(s)}&approved=true&category=${encodeURIComponent(c)}`
-      : "");
+    (s ? `?season=${encodeURIComponent(s)}&approved=true&category=${encodeURIComponent(c)}` : "");
 
   useEffect(() => {
     if (!settingsReady || !season || !seasonSettled || !categorySettled) return;
@@ -666,7 +659,10 @@ export default function MappoolPage() {
           {compact && <span className="text-[11px] font-bold text-(--pc-faint)">赛季</span>}
           <Select
             value={season}
-            onValueChange={(v) => setSeason(v)}
+            onValueChange={(v) => {
+              seasonTouchedRef.current = true;
+              setSeason(v);
+            }}
           >
             <SelectTrigger className={cn("w-full text-xs", compact ? "h-9" : "h-10 w-36 text-sm")}>
               <SelectValue placeholder="选择赛季" />
@@ -692,7 +688,10 @@ export default function MappoolPage() {
               <button
                 key={o.value}
                 type="button"
-                onClick={() => setCategory(o.value)}
+                onClick={() => {
+                  categoryTouchedRef.current = true;
+                  setCategory(o.value);
+                }}
                 className={cn(
                   "rounded-lg px-2.5 text-xs font-bold transition-colors",
                   compact ? "py-1" : "h-full py-1.5",
@@ -723,9 +722,7 @@ export default function MappoolPage() {
               className={cn(
                 "rounded-lg px-3 text-xs font-bold transition-colors",
                 compact ? "py-1" : "h-full px-4 text-sm",
-                view === v
-                  ? "bg-pc-blue text-pc-cream"
-                  : "text-(--pc-slate) hover:text-(--pc-ink)",
+                view === v ? "bg-pc-blue text-pc-cream" : "text-(--pc-slate) hover:text-(--pc-ink)",
               )}
             >
               {v === "card" ? "卡片" : "表格"}
@@ -761,37 +758,58 @@ export default function MappoolPage() {
         )}
       >
         <BulkDownload maps={loading ? [] : (data ?? [])} season={season} category={category} />
-        <OppPoolButton season={season} category={category} className={compact ? "max-sm:hidden" : ""} />
+        <OppPoolButton
+          season={season}
+          category={category}
+          className={compact ? "max-sm:hidden" : ""}
+        />
       </div>
     </div>
   );
 
   return (
     <div className="bg-(--pc-paper)">
+      <PageHeader title="图池" tag="MAPPOOL / 图池" accent="var(--pc-blue)" />
       <div className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8">
         {/* 桌面端：顶部完整筛选栏 */}
-        <div className="mb-6 hidden sm:block">{filterControls(false)}</div>
+        <div className="mb-6 hidden sm:block">
+          <div className="paper-toolbar p-3">{filterControls(false)}</div>
+        </div>
 
         {/* 移动端：轻量状态条（只显示赛季与轮次） */}
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-(--pc-slate) sm:hidden">
-          <span className="font-bold text-(--pc-ink)">{season ? season.toUpperCase() : "全部赛季"}</span>
+          <span className="font-bold text-(--pc-ink)">
+            {season ? season.toUpperCase() : "全部赛季"}
+          </span>
           <span className="text-(--pc-faint)">·</span>
           <span>{CATEGORY_LABEL[category] ?? category}</span>
         </div>
 
-        {(!settingsReady || loading) && <LoadingBlock label="正在加载图池…" />}
-        {settingsReady && error && (
+        {settingsUnavailable &&
+          (retryingSettings ? (
+            <LoadingBlock label="重新加载站点设置…" />
+          ) : (
+            <ErrorBlock
+              message="加载站点设置失败，无法确定当前赛季"
+              onRetry={() => void retrySettings()}
+            />
+          ))}
+
+        {!settingsUnavailable && (!settingsReady || loading) && (
+          <LoadingBlock label="正在加载图池…" />
+        )}
+        {!settingsUnavailable && settingsReady && error && (
           <ErrorBlock
             message={error}
             onRetry={() => void run(() => api.get<MapSelection[]>(poolUrl(season, category)))}
           />
         )}
 
-        {settingsReady && !loading && !error && groups.length === 0 && (
+        {!settingsUnavailable && settingsReady && !loading && !error && groups.length === 0 && (
           <EmptyState label="该轮次暂未公开选图" />
         )}
 
-        {settingsReady && !loading && !error && groups.length > 0 && (
+        {!settingsUnavailable && settingsReady && !loading && !error && groups.length > 0 && (
           <div className="flex flex-col gap-10">
             {groups.map((g) => (
               <section key={g.mod}>

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-xl border-2 px-2.5 py-0.5 text-xs font-bold transition-colors",
+  "inline-flex items-center gap-1 rounded-[4px_4px_10px_4px] border-2 px-2.5 py-0.5 text-xs font-bold shadow-[2px_2px_0_rgba(45,45,45,0.1)] transition-colors",
   {
     variants: {
       variant: {
@@ -23,7 +23,7 @@ export interface BadgeProps
   extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
+  return <div data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

@@ -1,13 +1,6 @@
+import { useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import {
-  LogIn,
-  LogOut,
-  Menu,
-  Monitor,
-  ShieldCheck,
-  User,
-  type LucideIcon,
-} from "lucide-react";
+import { LogIn, LogOut, Menu, Monitor, ShieldCheck, User, type LucideIcon } from "lucide-react";
 import Logo from "./Logo";
 import MessageCenter from "./MessageCenter";
 import ThemeToggle from "./ThemeToggle";
@@ -40,9 +33,10 @@ import { cn } from "@/lib/utils";
 
 /** 抽屉里的卡片式入口（图标在上、文字在下） */
 const CARD_CLASS =
-  "h-auto flex-col items-start gap-2 overflow-visible rounded-2xl px-3 py-3 " +
+  "h-auto flex-col items-start gap-2 overflow-visible rounded-[7px_7px_18px_7px] px-3 py-3 " +
   "data-[active=false]:border-(--pc-border) data-[active=false]:bg-(--pc-paper) " +
-  "data-[active=false]:shadow-[2px_2px_0px_rgba(0,0,0,0.05)]";
+  "data-[active=false]:shadow-[2px_2px_0px_rgba(0,0,0,0.05)] " +
+  "data-[active=true]:-rotate-1 data-[active=true]:shadow-[3px_3px_0px_rgba(0,0,0,0.1)]";
 
 function NavCard({
   to,
@@ -84,6 +78,11 @@ function MobileNav() {
   const { user, permissions, logout } = useApp();
   const navigate = useNavigate();
 
+  // 浏览器前进/后退时路径会变化，但不会经过 NavLink 的 onClick，菜单必须跟着关闭。
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname, setMobileOpen]);
+
   const close = () => setMobileOpen(false);
   const handleLogout = async () => {
     await logout();
@@ -94,7 +93,7 @@ function MobileNav() {
   const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 
   return (
-    <Sidebar side="left" className="lg:hidden">
+    <Sidebar side="left" className="lg:hidden" sheetId="site-mobile-nav">
       <SidebarHeader className="gap-3 pt-5 pr-14">
         <Link to="/" onClick={close} aria-label="首页" className="flex items-center gap-3">
           <Logo className="h-10 w-10 shrink-0" />
@@ -134,11 +133,7 @@ function MobileNav() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={false} className={CARD_CLASS}>
-                  <a
-                    href={site.urls.retro}
-                    onClick={close}
-                    title="切换到经典版（Windows XP 桌面）"
-                  >
+                  <a href={site.urls.retro} onClick={close} title="切换到经典版（Windows XP 桌面）">
                     <Monitor className="h-5 w-5 shrink-0 text-pc-blue" />
                     <span className="text-sm">经典版（XP 桌面）</span>
                   </a>
@@ -232,12 +227,14 @@ function MobileNav() {
 
 /** 移动端汉堡按钮：打开侧滑卡片抽屉 */
 function MobileNavTrigger() {
-  const { setMobileOpen } = useSidebar();
+  const { setMobileOpen, mobileOpen } = useSidebar();
   return (
     <button
       onClick={() => setMobileOpen(true)}
-      className="bg-pc-primary text-pc-cream grid h-11 w-11 shrink-0 place-items-center rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,0.12)] rotate-[-2deg] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 xl:hidden"
+      className="stamp-button stamp-button--primary text-pc-cream grid h-11 w-11 shrink-0 -rotate-2 place-items-center transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 xl:hidden"
       aria-label="打开菜单"
+      aria-controls="site-mobile-nav"
+      aria-expanded={mobileOpen}
     >
       <Menu className="h-5 w-5" />
     </button>
@@ -247,10 +244,6 @@ function MobileNavTrigger() {
 export default function Navbar() {
   const { user, permissions, logout } = useApp();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  // 首页的画布是全屏铺开的，导航栏透出背景图
-  const isHome = pathname === "/";
-
   const handleLogout = async () => {
     await logout();
     navigate("/register");
@@ -260,12 +253,7 @@ export default function Navbar() {
     // breakpoint=1280：xl 以下启用 Sidebar 移动端抽屉
     <SidebarProvider breakpoint={1280} className="contents">
       <MobileNav />
-      <nav
-        className={cn(
-          "border-pc-border bg-pc-paper/98 paper-texture sticky top-0 z-40 border-b-2 px-3 sm:px-4 md:px-6 lg:px-8",
-          isHome && "xl:border-transparent xl:bg-transparent  xl:paper-none",
-        )}
-      >
+      <nav className="sticky top-0 z-40 px-3 sm:px-4 md:px-6 lg:px-8">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 sm:gap-4 xl:gap-6">
           <div className="flex min-w-0 items-center gap-2">
             <MobileNavTrigger />
@@ -288,9 +276,10 @@ export default function Navbar() {
                 end={l.to === "/"}
                 className={({ isActive }) =>
                   cn(
-                    "text-pc-slate rounded-xl px-2 py-2 text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:text-(--pc-ink) 2xl:px-3",
-                    isActive &&
-                      "bg-(--pc-white) text-(--pc-ink) shadow-[2px_2px_0px_rgba(0,0,0,0.06)]",
+                    "stamp-button stamp-button--compact inline-flex h-9 items-center justify-center px-2.5 text-sm font-bold 2xl:px-3",
+                    isActive
+                      ? "stamp-button--primary -rotate-1 text-pc-cream"
+                      : "stamp-button--outline text-(--pc-slate) hover:text-(--pc-ink)",
                   )
                 }
               >
@@ -304,8 +293,8 @@ export default function Navbar() {
               href={site.urls.retro}
               title="切换到经典版（Windows XP 桌面）"
               className={cn(
-                "border-pc-border bg-(--pc-white) text-(--pc-ink) hidden h-10 items-center gap-1.5 rounded-xl border-2 px-3 text-sm font-bold",
-                "shadow-[2px_2px_0px_rgba(0,0,0,0.06)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 xl:inline-flex",
+                "stamp-button stamp-button--outline hidden h-10 items-center gap-1.5 px-3 text-sm font-bold text-(--pc-ink)",
+                "transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 xl:inline-flex",
               )}
             >
               <Monitor className="h-4 w-4 text-pc-blue" />
@@ -317,7 +306,7 @@ export default function Navbar() {
                 {permissions?.isadmin && (
                   <Link
                     to="/staff-dashboard"
-                    className="bg-pc-teal text-pc-cream hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 sm:inline-flex xl:px-4"
+                    className="stamp-button stamp-button--teal text-pc-cream hidden h-10 items-center gap-1.5 px-3 text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 sm:inline-flex xl:px-4"
                     aria-label="管理后台"
                   >
                     <ShieldCheck className="h-5 w-5" />
@@ -328,7 +317,7 @@ export default function Navbar() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
-                      className="bg-(--pc-white) flex h-10 items-center gap-2 rounded-xl px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
+                      className="bg-(--pc-white) flex h-10 items-center gap-2 rounded-[5px_5px_14px_5px] border-2 border-(--pc-border) px-1 shadow-[2px_2px_0px_rgba(0,0,0,0.08)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 focus:outline-none md:h-auto md:p-1 md:pr-2"
                       aria-label="用户菜单"
                     >
                       <UserAvatar
@@ -357,7 +346,7 @@ export default function Navbar() {
             ) : (
               <Link
                 to="/register"
-                className="bg-pc-primary text-pc-cream rounded-xl px-4 py-2.5 text-sm font-bold shadow-[3px_3px_0px_rgba(0,0,0,0.1)] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_rgba(0,0,0,0.12)] sm:px-6"
+                className="stamp-button stamp-button--primary text-pc-cream inline-flex h-10 items-center px-4 text-sm font-bold transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 sm:px-6"
               >
                 登录<span className="hidden sm:inline"> / 报名</span>
               </Link>

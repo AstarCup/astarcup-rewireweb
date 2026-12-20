@@ -17,9 +17,7 @@ export interface ConfirmOptions {
   cancelText?: string;
 }
 
-const ConfirmContext = createContext<(options: ConfirmOptions) => Promise<boolean>>(
-  () => Promise.resolve(false),
-);
+const ConfirmContext = createContext<((options: ConfirmOptions) => Promise<boolean>) | null>(null);
 
 /**
  * 危险操作确认弹窗宿主：为子树提供 Promise 化的 confirm() 对话框
@@ -32,6 +30,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const confirm = useCallback(
     (opts: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
+        // 同一时间只保留一个确认框；新请求到来时先让旧调用方拿到 false，避免永久挂起。
+        resolverRef.current?.(false);
         resolverRef.current = resolve;
         setOptions(opts);
       }),
@@ -76,5 +76,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
 /** 确认对话框：const confirm = useConfirm(); if (!(await confirm({...}))) return; */
 export function useConfirm() {
-  return useContext(ConfirmContext);
+  const ctx = useContext(ConfirmContext);
+  if (!ctx) throw new Error("useConfirm must be used within a ConfirmProvider");
+  return ctx;
 }

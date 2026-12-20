@@ -14,6 +14,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useFetch } from "@/hooks/useFetch";
+import { useApp } from "@/lib/app-context";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
@@ -52,7 +53,12 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useObjectState } from "@/hooks/useObjectState";
-import { STAGE_TO_CATEGORY, CATEGORY_LABEL, REG_STATUS_LABEL, REG_STATUS_VARIANT } from "@/lib/types";
+import {
+  STAGE_TO_CATEGORY,
+  CATEGORY_LABEL,
+  REG_STATUS_LABEL,
+  REG_STATUS_VARIANT,
+} from "@/lib/types";
 import type { Settings, AdminUserStub } from "@/lib/types";
 
 type FormState = {
@@ -117,13 +123,13 @@ function Panel({
   return (
     <section
       className={cn(
-        "rounded-2xl border-2 border-(--pc-border) bg-(--pc-white) p-5 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]",
+        "staff-panel rounded-2xl border-2 border-(--pc-border) bg-(--pc-white) p-5 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]",
         className,
       )}
     >
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-(--pc-paper) text-pc-primary">
+          <span className="staff-panel__icon grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-(--pc-paper) text-pc-primary">
             <Icon className="h-4.5 w-4.5" />
           </span>
           <div>
@@ -228,6 +234,7 @@ function StageCombobox({ value, onChange }: { value: string; onChange: (v: strin
 
 export default function SettingsManagement() {
   const { data, loading, error, load } = useFetch<Settings>(() => api.get("/api/settings"));
+  const { refreshSettings } = useApp();
   const [form, setForm, setFormField] = useObjectState<FormState>({
     tournament_name: "",
     current_season_stage: "",
@@ -246,19 +253,22 @@ export default function SettingsManagement() {
   const [seasonPlayersFor, setSeasonPlayersFor] = useState<string | null>(null);
   const [seasonPlayersBusy, setSeasonPlayersBusy] = useState(false);
 
-  const applyData = useCallback((d: Settings) => {
-    setForm({
-      tournament_name: str(d.tournament_name),
-      current_season_stage: str(d.current_season_stage),
-      min_pp_for_registration: str(d.min_pp_for_registration),
-      max_pp_for_registration: str(d.max_pp_for_registration),
-    });
-    setCurrentSeason(str(d.current_season));
-    setSeasons(seasonsFromSettings(d));
-    setRegistrationEnabled(String(d.registration_enabled ?? true) !== "false");
-    setMappoolVisible(String(d.mappool_visible ?? true) !== "false");
-    setUseGv0(String(d.use_gv0 ?? false) === "true");
-  }, []);
+  const applyData = useCallback(
+    (d: Settings) => {
+      setForm({
+        tournament_name: str(d.tournament_name),
+        current_season_stage: str(d.current_season_stage),
+        min_pp_for_registration: str(d.min_pp_for_registration),
+        max_pp_for_registration: str(d.max_pp_for_registration),
+      });
+      setCurrentSeason(str(d.current_season));
+      setSeasons(seasonsFromSettings(d));
+      setRegistrationEnabled(String(d.registration_enabled ?? true) !== "false");
+      setMappoolVisible(String(d.mappool_visible ?? true) !== "false");
+      setUseGv0(String(d.use_gv0 ?? false) === "true");
+    },
+    [setForm],
+  );
 
   useEffect(() => {
     if (data) applyData(data);
@@ -277,6 +287,17 @@ export default function SettingsManagement() {
       registrationEnabled !== (String(data.registration_enabled ?? true) !== "false") ||
       mappoolVisible !== (String(data.mappool_visible ?? true) !== "false") ||
       useGv0 !== (String(data.use_gv0 ?? false) === "true"));
+
+  // 切 Tab 由 StaffDashboard 保活面板；这里再防刷新/关闭页面时静默丢草稿。
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   const setField = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setFormField(k)(e.target.value);
@@ -332,6 +353,15 @@ export default function SettingsManagement() {
   const save = async () => {
     const min = form.min_pp_for_registration.trim();
     const max = form.max_pp_for_registration.trim();
+    const ppPattern = /^\d+(?:\.\d+)?$/;
+    if ((min && !ppPattern.test(min)) || (max && !ppPattern.test(max))) {
+      toast({
+        variant: "destructive",
+        title: "PP 门槛不合法",
+        description: "最低 / 最高 PP 只能填写非负数字，或留空表示不限",
+      });
+      return;
+    }
     if (min && max && Number(min) > Number(max)) {
       toast({
         variant: "destructive",
@@ -354,24 +384,25 @@ export default function SettingsManagement() {
       tournament_name: form.tournament_name,
       current_season: currentSeason,
       current_season_stage: form.current_season_stage,
-      min_pp_for_registration: form.min_pp_for_registration,
-      max_pp_for_registration: form.max_pp_for_registration,
+      min_pp_for_registration: min,
+      max_pp_for_registration: max,
       registration_enabled: String(registrationEnabled),
       mappool_visible: String(mappoolVisible),
       use_gv0: String(useGv0),
       seasons: seasonsDict,
     };
     const res = await api.put<Settings>("/api/settings", body);
-    setBusy(false);
     if (res.ok) {
       toast({ title: "设置已保存" });
-      void load();
+      // 保存后同步刷新页面自身数据与全站 settings 上下文，避免其他页面继续使用旧赛季/开关。
+      void Promise.all([refreshSettings(), load()]).finally(() => setBusy(false));
     } else {
-      toast({ variant: "destructive", title: "保存失败" });
+      setBusy(false);
+      toast({ variant: "destructive", title: "保存失败", description: res.error.message });
     }
   };
 
-  if (loading) return <LoadingBlock label="加载设置中…" />;
+  if (loading && !data) return <LoadingBlock label="加载设置中…" />;
   if (error || !data) return <ErrorBlock message={error || "没有数据"} onRetry={load} />;
 
   const currentRow = seasons.find((s) => s.id === currentSeason);
@@ -592,7 +623,7 @@ export default function SettingsManagement() {
       </div>
 
       {/* 底部保存栏 */}
-      <div className="sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-3 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
+      <div className="staff-savebar sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-(--pc-border) bg-(--pc-white)/98 px-4 py-3 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
         <div className="flex items-center gap-2 text-xs text-(--pc-faint)">
           <span
             className={cn("h-2 w-2 rounded-full", dirty ? "bg-pc-yellow" : "bg-pc-teal")}

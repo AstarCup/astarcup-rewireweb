@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { ConfirmProvider, useConfirm } from "@/hooks/use-confirm";
+import { useConfirm } from "@/hooks/use-confirm";
 import { SectionHeader, SectionTitle } from "@/components/paper/paper";
 import { ErrorBlock, LoadingBlock } from "@/components/paper/feedback";
 import { Td } from "@/components/paper/table";
@@ -37,7 +37,12 @@ const rowKey = (r: StaffRow) => r.id;
 function StaffListInner() {
   const confirm = useConfirm();
   const [rows, setRows] = useState<StaffRow[]>([]);
-  const { drafts, updateDraft: updateDraftRow, resetDrafts } = useInlineEditRows(rows, rowKey, toDraft);
+  const {
+    drafts,
+    updateDraft: updateDraftRow,
+    reloadDrafts,
+    markClean,
+  } = useInlineEditRows(rows, rowKey, toDraft);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
@@ -50,13 +55,13 @@ function StaffListInner() {
     const res = await api.get<{ staff: StaffRow[] }>("/api/admin/staff");
     if (res.ok) {
       setRows(res.data.staff);
-      resetDrafts(res.data.staff);
+      reloadDrafts(res.data.staff);
       setError(null);
     } else {
       setError(res.error.message);
     }
     setLoading(false);
-  }, [resetDrafts]);
+  }, [reloadDrafts]);
 
   useEffect(() => {
     void load();
@@ -85,6 +90,7 @@ function StaffListInner() {
 
   const save = async (r: StaffRow) => {
     const d = drafts[r.id];
+    if (!d) return;
     setSavingId(r.id);
     const res = await api.patch(`/api/admin/staff/${r.id}`, {
       category: d.category,
@@ -94,6 +100,7 @@ function StaffListInner() {
     setSavingId(null);
     if (res.ok) {
       toast({ title: "已保存" });
+      markClean(r.id, d);
       await load();
     } else {
       toast({ variant: "destructive", title: "保存失败", description: res.error.message });
@@ -114,7 +121,7 @@ function StaffListInner() {
     }
   };
 
-  if (loading) return <LoadingBlock label="加载工作人员名单…" />;
+  if (loading && rows.length === 0) return <LoadingBlock label="加载工作人员名单…" />;
   if (error) return <ErrorBlock message={error} onRetry={() => void load()} />;
 
   return (
@@ -127,7 +134,7 @@ function StaffListInner() {
       </SectionHeader>
 
       {/* 新增成员 */}
-      <div className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl bg-(--pc-white) p-4 shadow-[4px_4px_0px_rgba(0,0,0,0.08)]">
+      <div className="paper-toolbar mb-6 flex flex-wrap items-end gap-3 p-4">
         <div>
           <div className="mb-1 text-xs font-bold text-(--pc-faint)">osuId</div>
           <Input
@@ -170,70 +177,66 @@ function StaffListInner() {
           { label: "操作", className: "text-right" },
         ]}
       >
-          {rows.map((r) => {
-            const d = drafts[r.id];
-            if (!d) return null;
-            return (
-              <tr key={r.id} className="border-b border-(--pc-border) last:border-b-0">
-                <Td>
-                  <div className="font-bold text-(--pc-ink)">{r.name || "（未登记用户）"}</div>
-                  <div className="text-xs text-(--pc-faint)">osuId: {r.osuId}</div>
-                </Td>
-                <Td>
-                  <Input
-                    value={d.category}
-                    onChange={(e) => updateDraftRow(r.id, { category: e.target.value })}
-                    className="w-40"
-                  />
-                </Td>
-                <Td>
-                  <Input
-                    value={d.position}
-                    onChange={(e) => updateDraftRow(r.id, { position: e.target.value })}
-                    className="w-52"
-                  />
-                </Td>
-                <Td>
-                  <Input
-                    type="number"
-                    value={d.sortOrder}
-                    onChange={(e) => updateDraftRow(r.id, { sortOrder: Number(e.target.value) })}
-                    className="w-20"
-                  />
-                </Td>
-                <Td className="text-right">
-                  <div className="flex justify-end gap-2">
-                    <BusyButton
-                      size="sm"
-                      variant="teal"
-                      loading={savingId === r.id}
-                      onClick={() => void save(r)}
-                    >
-                      保存
-                    </BusyButton>
-                    <BusyButton
-                      size="sm"
-                      variant="outline"
-                      loading={deletingId === r.id}
-                      icon={<Trash2 className="h-3.5 w-3.5" />}
-                      onClick={() => void remove(r)}
-                    >
-                      移出
-                    </BusyButton>
-                  </div>
-                </Td>
-              </tr>
-            );
-          })}
+        {rows.map((r) => {
+          const d = drafts[r.id];
+          if (!d) return null;
+          return (
+            <tr key={r.id} className="border-b border-(--pc-border) last:border-b-0">
+              <Td>
+                <div className="font-bold text-(--pc-ink)">{r.name || "（未登记用户）"}</div>
+                <div className="text-xs text-(--pc-faint)">osuId: {r.osuId}</div>
+              </Td>
+              <Td>
+                <Input
+                  value={d.category}
+                  onChange={(e) => updateDraftRow(r.id, { category: e.target.value })}
+                  className="w-40"
+                />
+              </Td>
+              <Td>
+                <Input
+                  value={d.position}
+                  onChange={(e) => updateDraftRow(r.id, { position: e.target.value })}
+                  className="w-52"
+                />
+              </Td>
+              <Td>
+                <Input
+                  type="number"
+                  value={d.sortOrder}
+                  onChange={(e) => updateDraftRow(r.id, { sortOrder: Number(e.target.value) })}
+                  className="w-20"
+                />
+              </Td>
+              <Td className="text-right">
+                <div className="flex justify-end gap-2">
+                  <BusyButton
+                    size="sm"
+                    variant="teal"
+                    loading={savingId === r.id}
+                    onClick={() => void save(r)}
+                  >
+                    保存
+                  </BusyButton>
+                  <BusyButton
+                    size="sm"
+                    variant="outline"
+                    loading={deletingId === r.id}
+                    icon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => void remove(r)}
+                  >
+                    移出
+                  </BusyButton>
+                </div>
+              </Td>
+            </tr>
+          );
+        })}
       </InlineEditTable>
     </div>
   );
 }
 
 export default function StaffListManagement() {
-  return (
-    <ConfirmProvider>
-      <StaffListInner />
-    </ConfirmProvider>
-  );
+  return <StaffListInner />;
 }

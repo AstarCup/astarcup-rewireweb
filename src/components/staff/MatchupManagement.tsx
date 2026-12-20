@@ -3,8 +3,8 @@ import { toast } from "@/hooks/use-toast";
 import { useFetch, useAsync } from "@/hooks/useFetch";
 import { LoadingBlock, ErrorBlock } from "@/components/paper/feedback";
 import { api, qs } from "@/lib/api";
-import { osuAvatarUrl } from "@/lib/utils";
 import { SectionTitle, SectionHeader } from "@/components/paper/paper";
+import UserAvatar from "@/components/UserAvatar";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,11 @@ export default function MatchupManagement() {
 
   const playerList = players.data ?? [];
   const playerById = (id: string) => playerList.find((p) => p.osuId === id);
+  const resetCreateForm = () => {
+    setP1("");
+    setP2("");
+    setNewSeason("");
+  };
 
   const createMatchup = async () => {
     if (!twoPlayersReady(p1, p2)) {
@@ -104,9 +109,7 @@ export default function MatchupManagement() {
     if (res.ok) {
       toast({ title: "对战已创建" });
       setCreateOpen(false);
-      setP1("");
-      setP2("");
-      setNewSeason("");
+      resetCreateForm();
       void load();
     } else {
       toast({ variant: "destructive", title: "创建失败" });
@@ -150,7 +153,13 @@ export default function MatchupManagement() {
             includeAll
             className="w-36"
           />
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <Dialog
+            open={createOpen}
+            onOpenChange={(open) => {
+              setCreateOpen(open);
+              if (!open) resetCreateForm();
+            }}
+          >
             <DialogTrigger asChild>
               <Button variant="primary">新建对战</Button>
             </DialogTrigger>
@@ -191,34 +200,38 @@ export default function MatchupManagement() {
       </SectionHeader>
 
       {matchups.length === 0 ? (
-        <EmptyHint>
-          {activeSeason === "all" ? "还没有对战。" : "当前赛季还没有对战。"}
-        </EmptyHint>
+        <EmptyHint>{activeSeason === "all" ? "还没有对战。" : "当前赛季还没有对战。"}</EmptyHint>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {matchups.map((m) => (
             <Card key={m.id} className="p-5">
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start justify-between gap-3 border-b-2 border-dashed border-(--pc-border) pb-3">
                 <div className="flex flex-wrap items-center gap-1.5 text-sm">
-                  <img
-                    src={osuAvatarUrl(m.player1OsuId)}
-                    alt=""
-                    className="h-6 w-6 rounded-full object-cover"
+                  <UserAvatar
+                    username={m.player1Username}
+                    osuId={m.player1OsuId}
+                    className="h-8 w-8 shrink-0 border-2 border-(--pc-border) bg-(--pc-paper) object-cover"
+                    fallbackClassName="bg-pc-yellow/30 text-xs font-bold text-(--pc-ink)"
+                    uppercase
                   />
                   <span className="font-bold text-pc-primary">{m.player1Username || "?"}</span>
-                  <span className="text-xs text-(--pc-faint)">vs</span>
+                  <span className="mx-0.5 rounded-[3px_3px_8px_3px] border-2 border-(--pc-border) bg-(--pc-white) px-1.5 py-0.5 text-[10px] font-black tracking-wide text-(--pc-faint) uppercase">
+                    VS
+                  </span>
                   <span className="font-bold text-pc-blue">{m.player2Username || "?"}</span>
-                  <img
-                    src={osuAvatarUrl(m.player2OsuId)}
-                    alt=""
-                    className="h-6 w-6 rounded-full object-cover"
+                  <UserAvatar
+                    username={m.player2Username}
+                    osuId={m.player2OsuId}
+                    className="h-8 w-8 shrink-0 border-2 border-(--pc-border) bg-(--pc-paper) object-cover"
+                    fallbackClassName="bg-pc-yellow/30 text-xs font-bold text-(--pc-ink)"
+                    uppercase
                   />
                 </div>
-                <Badge variant={statusVariant("matchup", m.status)}>
+                <Badge variant={statusVariant("matchup", m.status)} className="shrink-0">
                   {statusLabel("matchup", m.status)}
                 </Badge>
               </div>
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Label className="mr-1 text-xs text-(--pc-faint)">状态</Label>
                 <Select value={m.status} onValueChange={(v) => updateStatus(m, v)}>
                   <SelectTrigger className="h-9 w-32">

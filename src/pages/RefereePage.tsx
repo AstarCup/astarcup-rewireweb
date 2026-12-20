@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStoredState } from "@/hooks/useStoredState";
+import { safeLocalStorage, safeSessionStorage } from "@/lib/storage";
 import { useNavigate } from "react-router-dom";
 import { Link2, Plug, ShieldCheck, Unplug } from "lucide-react";
 import { useApp } from "@/lib/app-context";
-import { ConfirmProvider, useConfirm } from "@/hooks/use-confirm";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useOAuthCallback, useOsuAuth } from "@/hooks/use-osu-auth";
 import { toast } from "@/hooks/use-toast";
 import { LoadingBlock } from "@/components/paper/feedback";
@@ -105,8 +106,21 @@ export default function RefereePage() {
     if (user) void loadBindStatus();
   }, [user, loadBindStatus]);
 
-  // ---- OAuth 回跳：/referee?bound=1 或 ?error=xxx → toast + 清理地址栏 ----
-  useOAuthCallback({ successTitle: "osu! 账号绑定成功", errorTitle: "绑定失败" });
+  // ---- OAuth 回跳：/staff-dashboard?ref_bound=1 或 ?ref_error=xxx → toast + 清理地址栏 ----
+  useOAuthCallback({
+    successTitle: "osu! 账号绑定成功",
+    errorTitle: "绑定失败",
+    errorText: {
+      no_state: "授权回调缺少状态参数，请重新绑定",
+      bad_state: "授权状态异常，请重新绑定",
+      state_mismatch: "安全校验失败，请重新绑定",
+      auth_failed: "osu! 授权失败，请重新绑定",
+      no_code: "未获取到授权码，请重新绑定",
+      account_mismatch: "请使用与登录本站相同的 osu! 账号进行裁判授权",
+      osu_unreachable: "无法连接 osu! 授权服务器，请稍后重试",
+      token_failed: "换取 osu! 令牌失败，请稍后重试",
+    },
+  });
 
   // ---- 连接状态（SSE state 事件 + GET /api/ref/status） ----
   const [connState, setConnState] = useState<RefConnectionState>("disconnected");
@@ -150,10 +164,12 @@ export default function RefereePage() {
   const [savedRoomState, setSavedRoomState] = useStoredState<RefRoomState | null>(
     ROOM_STATE_KEY,
     null,
-    { storage: sessionStorage, json: true },
+    { storage: safeSessionStorage, json: true },
   );
   const savedStateRef = useRef<RefRoomState | null>(savedRoomState);
-  const [lastRoom, setLastRoom] = useStoredState<string>(LAST_ROOM_KEY, "");
+  const [lastRoom, setLastRoom] = useStoredState<string>(LAST_ROOM_KEY, "", {
+    storage: safeSessionStorage,
+  });
   const meIdRef = useRef<string | null>(null);
   meIdRef.current = user?.osuId ?? null;
 
@@ -214,7 +230,13 @@ export default function RefereePage() {
   settingsRef.current = settings;
 
   // ---- 裁判助手（聊天里的 ref bot）：默认开启，开关持久化 ----
-  const [agentEnabledRaw, setAgentEnabledRaw] = useStoredState<string>("ref:refAgentEnabled", "on");
+  const [agentEnabledRaw, setAgentEnabledRaw] = useStoredState<string>(
+    "ref:refAgentEnabled",
+    "on",
+    {
+      storage: safeLocalStorage,
+    },
+  );
   const agentEnabled = agentEnabledRaw !== "off";
   const setAgentEnabled = useCallback(
     (next: boolean | ((v: boolean) => boolean)) => {
@@ -497,12 +519,15 @@ export default function RefereePage() {
             ...Object.keys(local.players).map(Number),
             ...Object.keys(local.refs).map(Number),
           ]);
-          toast({ title: "已恢复房间", description: local.name || `#${local.id}` });
+          toast({
+            title: "已恢复房间快照",
+            description: `${local.name || `#${local.id}`} · 离开期间的事件可能缺失，状态不对请重新加入`,
+          });
         } else {
           handleRoomJoined(backendRoom);
           toast({
-            title: "已恢复房间",
-            description: backendRoom.name || `#${backendRoom.room_id}`,
+            title: "已恢复房间快照",
+            description: `${backendRoom.name || `#${backendRoom.room_id}`} · 状态可能不是最新`,
           });
         }
         return;
@@ -534,7 +559,16 @@ export default function RefereePage() {
           : `房间可能已关闭或你已被移出（${res.error.message}）`,
       });
     })();
-  }, [statusLoaded, connState, room, handleRoomJoined, ensureUsers, lastRoom, setLastRoom, setSavedRoomState]);
+  }, [
+    statusLoaded,
+    connState,
+    room,
+    handleRoomJoined,
+    ensureUsers,
+    lastRoom,
+    setLastRoom,
+    setSavedRoomState,
+  ]);
 
   // ---- 聊天轮询（5s，页面隐藏时暂停）与发送 ----
   useEffect(() => {
@@ -693,152 +727,150 @@ export default function RefereePage() {
   const inConsole = bound && (room != null || connState !== "disconnected");
 
   return (
-    <ConfirmProvider>
-      <div className="mx-auto max-w-[1600px] px-4 md:px-6">
-        {/* 页头 */}
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div></div>
-          <div className="flex flex-wrap items-center gap-2">
-            {bindStatus?.bound && (
-              <>
-                <Badge
-                  variant={
-                    connState === "connected"
-                      ? "teal"
-                      : connState === "connecting"
-                        ? "yellow"
-                        : "primary"
-                  }
-                  title={lastError ?? undefined}
-                >
-                  {connState === "connected"
-                    ? "裁判服务器已连接"
+    <div className="mx-auto max-w-[1600px] px-4 md:px-6">
+      {/* 页头 */}
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div></div>
+        <div className="flex flex-wrap items-center gap-2">
+          {bindStatus?.bound && (
+            <>
+              <Badge
+                variant={
+                  connState === "connected"
+                    ? "teal"
                     : connState === "connecting"
-                      ? "正在连接…"
-                      : "未连接"}
-                </Badge>
-                <Badge variant="teal">
-                  <ShieldCheck className="mr-1 h-3 w-3" />
-                  {bindStatus.username || bindStatus.osuId || "已绑定"}
-                </Badge>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleUnbind}
-                  disabled={bindBusy || unbindBusy}
-                >
-                  <Unplug className="h-3.5 w-3.5" /> 解除绑定
-                </Button>
-              </>
-            )}
-          </div>
-        </header>
-  
-        {bindLoading ? (
-          <LoadingBlock label="检查绑定状态…" />
-        ) : !bound ? (
-          /* 未绑定：绑定引导卡片 */
-          <Card className="mx-auto max-w-xl">
-            <CardHeader>
-              <CardTitle>绑定 osu! 账号（裁判授权）</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <BusyButton
-                onClick={handleBind}
-                loading={bindBusy}
-                icon={<Link2 className="h-4 w-4" />}
+                      ? "yellow"
+                      : "primary"
+                }
+                title={lastError ?? undefined}
               >
-                绑定 osu! 账号（裁判授权）
-              </BusyButton>
-            </CardContent>
-          </Card>
-        ) : !inConsole ? (
-          /* 已绑定未连接：连接引导卡片 */
-          <Card className="mx-auto max-w-xl">
-            <CardHeader>
-              <CardTitle>连接裁判服务器</CardTitle>
-              <CardDescription>
-                当前状态：{connState === "connecting" ? "连接中" : "未连接"}
-                {lastError ? `（${lastError}）` : ""}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <BusyButton
-                onClick={handleConnect}
-                loading={connecting}
-                icon={<Plug className="h-4 w-4" />}
+                {connState === "connected"
+                  ? "裁判服务器已连接"
+                  : connState === "connecting"
+                    ? "正在连接…"
+                    : "未连接"}
+              </Badge>
+              <Badge variant="teal">
+                <ShieldCheck className="mr-1 h-3 w-3" />
+                {bindStatus.username || bindStatus.osuId || "已绑定"}
+              </Badge>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleUnbind}
+                disabled={bindBusy || unbindBusy}
               >
-                连接裁判服务器
-              </BusyButton>
-            </CardContent>
-          </Card>
-        ) : (
-          /* 主控制台：三栏布局（左 玩家+比赛控制 / 中 房间或聊天+比分 /右 图池+Mod+事件） */
-          <>
-            {room && (
-              <RefereeTopBar
-                room={room}
-                connState={connState}
-                lastError={lastError}
-                onReconnect={handleConnect}
-                reconnecting={connecting}
-                onCloseRoom={handleCloseRoom}
-              />
-            )}
-            <div className="grid gap-4 py-4 xl:grid-cols-[300px_minmax(0,1fr)_360px]">
-              {/* 左栏 */}
-              <div className="flex flex-col gap-4">
-                {room ? (
-                  <>
-                    <PlayersPanel room={room} matchup={pickedMatchup} />
-                    <MatchControlPanel room={room} timer={timer} />
-                  </>
-                ) : (
-                  <PlaceholderCard text="" />
-                )}
-              </div>
-  
-              {/* 中栏 */}
-              <div className="flex flex-col gap-4">
-                {room ? (
-                  <>
-                    <ChatPanel
-                      lines={chatLines}
-                      matchStatus={room.status}
-                      meId={user?.osuId ?? null}
-                      disabled={room.chatChannelId == null}
-                      agentEnabled={agentEnabled}
-                      onToggleAgent={() => setAgentEnabled((v) => !v)}
-                      agentBusy={agentBusy}
-                      onSend={(text) => void handleSend(text)}
-                    />
-                    <ScoresPanel
-                      matchType={room.type}
-                      teams={Object.fromEntries(
-                        Object.values(room.players).map((p) => [p.id, p.team]),
-                      )}
-                      scores={scores}
-                    />
-                  </>
-                ) : (
-                  <RoomSetup onRoomJoined={handleRoomJoined} onSelectMatchup={setPickedMatchup} />
-                )}
-              </div>
-  
-              {/* 右栏 */}
-              <div className="flex flex-col gap-4">
-                {room && (
-                  <>
-                    <MapQueuePanel room={room} />
-                    <ModSettingsPanel room={room} />
-                  </>
-                )}
-                <EventsPanel events={events} onClear={() => setEvents([])} />
-              </div>
+                <Unplug className="h-3.5 w-3.5" /> 解除绑定
+              </Button>
+            </>
+          )}
+        </div>
+      </header>
+
+      {bindLoading ? (
+        <LoadingBlock label="检查绑定状态…" />
+      ) : !bound ? (
+        /* 未绑定：绑定引导卡片 */
+        <Card className="mx-auto max-w-xl">
+          <CardHeader>
+            <CardTitle>绑定 osu! 账号（裁判授权）</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BusyButton
+              onClick={handleBind}
+              loading={bindBusy}
+              icon={<Link2 className="h-4 w-4" />}
+            >
+              绑定 osu! 账号（裁判授权）
+            </BusyButton>
+          </CardContent>
+        </Card>
+      ) : !inConsole ? (
+        /* 已绑定未连接：连接引导卡片 */
+        <Card className="mx-auto max-w-xl">
+          <CardHeader>
+            <CardTitle>连接裁判服务器</CardTitle>
+            <CardDescription>
+              当前状态：{connState === "connecting" ? "连接中" : "未连接"}
+              {lastError ? `（${lastError}）` : ""}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BusyButton
+              onClick={handleConnect}
+              loading={connecting}
+              icon={<Plug className="h-4 w-4" />}
+            >
+              连接裁判服务器
+            </BusyButton>
+          </CardContent>
+        </Card>
+      ) : (
+        /* 主控制台：三栏布局（左 玩家+比赛控制 / 中 房间或聊天+比分 /右 图池+Mod+事件） */
+        <>
+          {room && (
+            <RefereeTopBar
+              room={room}
+              connState={connState}
+              lastError={lastError}
+              onReconnect={handleConnect}
+              reconnecting={connecting}
+              onCloseRoom={handleCloseRoom}
+            />
+          )}
+          <div className="grid gap-4 py-4 xl:grid-cols-[300px_minmax(0,1fr)_360px]">
+            {/* 左栏 */}
+            <div className="flex flex-col gap-4">
+              {room ? (
+                <>
+                  <PlayersPanel room={room} matchup={pickedMatchup} />
+                  <MatchControlPanel room={room} timer={timer} />
+                </>
+              ) : (
+                <PlaceholderCard text="" />
+              )}
             </div>
-          </>
-        )}
-      </div>
-    </ConfirmProvider>
+
+            {/* 中栏 */}
+            <div className="flex flex-col gap-4">
+              {room ? (
+                <>
+                  <ChatPanel
+                    lines={chatLines}
+                    matchStatus={room.status}
+                    meId={user?.osuId ?? null}
+                    disabled={room.chatChannelId == null}
+                    agentEnabled={agentEnabled}
+                    onToggleAgent={() => setAgentEnabled((v) => !v)}
+                    agentBusy={agentBusy}
+                    onSend={(text) => void handleSend(text)}
+                  />
+                  <ScoresPanel
+                    matchType={room.type}
+                    teams={Object.fromEntries(
+                      Object.values(room.players).map((p) => [p.id, p.team]),
+                    )}
+                    scores={scores}
+                  />
+                </>
+              ) : (
+                <RoomSetup onRoomJoined={handleRoomJoined} onSelectMatchup={setPickedMatchup} />
+              )}
+            </div>
+
+            {/* 右栏 */}
+            <div className="flex flex-col gap-4">
+              {room && (
+                <>
+                  <MapQueuePanel room={room} />
+                  <ModSettingsPanel room={room} />
+                </>
+              )}
+              <EventsPanel events={events} onClear={() => setEvents([])} />
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

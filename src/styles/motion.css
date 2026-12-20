@@ -1,0 +1,207 @@
+/* =========================================================
+ * 全局动效：纸片浮层的入场、滚动揭示与纸张呼吸
+ * 只使用 opacity / translate / scale / rotate，避免触发布局重排
+ * ========================================================= */
+
+/* ---- 浮层入场（Select / Dropdown / HoverCard / Popover） ---- */
+@keyframes paper-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.965;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes paper-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes paper-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.965;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.paper-pop-in {
+  transform-origin: var(--radix-popper-transform-origin, center);
+  animation: paper-pop-in var(--motion-fast) var(--ease-paper) both;
+}
+
+.paper-overlay-in {
+  animation: paper-overlay-in var(--motion-fast) ease-out both;
+}
+
+.paper-dialog-in {
+  transform-origin: center;
+  animation: paper-dialog-in var(--motion-base) var(--ease-paper) both;
+}
+
+/* 关闭按钮：悬停时让 X 像盖章一样转正 */
+.paper-close-button svg {
+  transition: rotate var(--motion-base) var(--ease-paper);
+}
+
+.paper-close-button:hover svg {
+  rotate: 90deg;
+}
+
+/* ---- 页面纸片装饰的缓慢呼吸 ---- */
+@keyframes masthead-float-a {
+  from {
+    transform: rotate(-9deg) translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: rotate(-7deg) translate3d(-14px, 10px, 0) scale(1.04);
+  }
+}
+
+@keyframes masthead-float-b {
+  from {
+    transform: rotate(12deg) translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: rotate(14deg) translate3d(12px, -8px, 0) scale(1.05);
+  }
+}
+
+/* ---- 滚动进入时的纸片揭起（渐进增强，不支持滚动时间轴时保持静态） ---- */
+@keyframes paper-reveal {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal-on-scroll {
+      animation: paper-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 28%;
+    }
+  }
+}
+
+/* ---- 纸张加载动画：三张彩纸轮流翻面 ---- */
+@keyframes paper-shuffle {
+  0%,
+  100% {
+    translate: var(--loader-x) 0;
+    rotate: var(--loader-rot);
+  }
+  50% {
+    translate: var(--loader-x) -7px;
+    rotate: calc(var(--loader-rot) + 16deg);
+  }
+}
+
+.paper-loader {
+  position: relative;
+  display: block;
+  width: 72px;
+  height: 44px;
+}
+
+.paper-loader > span {
+  --loader-x: -50%;
+  --loader-rot: 0deg;
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 27px;
+  height: 34px;
+  border: 2px solid var(--pc-border);
+  border-radius: 3px 3px 10px 3px;
+  background: var(--pc-white);
+  box-shadow: 2px 2px 0 rgba(45, 45, 45, 0.12);
+  transform-origin: 50% 100%;
+  translate: var(--loader-x) 0;
+  rotate: var(--loader-rot);
+}
+
+.paper-loader > span:nth-child(1) {
+  --loader-x: -93%;
+  --loader-rot: -15deg;
+  background: var(--pc-teal);
+  animation: paper-shuffle 1.5s var(--ease-paper-in-out) -0.32s infinite;
+}
+
+.paper-loader > span:nth-child(2) {
+  --loader-x: 0%;
+  --loader-rot: 0deg;
+  background: var(--pc-yellow);
+  animation: paper-shuffle 1.5s var(--ease-paper-in-out) -0.16s infinite;
+}
+
+.paper-loader > span:nth-child(3) {
+  --loader-x: 93%;
+  --loader-rot: 15deg;
+  background: var(--pc-primary);
+  animation: paper-shuffle 1.5s var(--ease-paper-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-masthead::before {
+    animation: masthead-float-a 24s var(--ease-paper-in-out) infinite alternate;
+  }
+
+  .page-masthead::after {
+    animation: masthead-float-b 30s var(--ease-paper-in-out) infinite alternate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-loader > span {
+    animation: none;
+  }
+}
+
+/* 后台表格行：悬停时像被纸色轻轻托起 */
+.paper-table tbody tr {
+  transition: background-color var(--motion-fast) var(--ease-paper);
+}
+
+:where(.paper-table tbody tr:nth-child(even)) {
+  background-color: color-mix(in srgb, var(--pc-paper) 34%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(.paper-table tbody tr:hover) {
+    background-color: color-mix(in srgb, var(--pc-paper) 72%, transparent);
+  }
+}
+
+/* 后台切换 Tab 时，内容纸片轻轻落位 */
+@keyframes staff-panel-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.staff-tab-panel {
+  /* 结束后不要保留 translate：否则会一直生成 fixed 子元素的包含块，
+     后台页面里的浮动按钮会被钉在整页底部，而不是视口角落。 */
+  animation: staff-panel-in var(--motion-base) var(--ease-paper) backwards;
+}

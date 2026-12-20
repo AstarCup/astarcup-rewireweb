@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import {
+  AudioWaveform,
+  Gauge,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import {
   Mod,
   applyStacking,
@@ -22,11 +31,12 @@ import {
   type CoreSession,
 } from "replayviewer-js";
 import stretchWorkerUrl from "replayviewer-js/stretch-worker.js?url";
-import { Button } from "@/components/ui/button";
 import { useStoredState } from "@/hooks/useStoredState";
+import { safeLocalStorage } from "@/lib/storage";
 import { toast } from "@/hooks/use-toast";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { MapComment, MapSelection, RawMod } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   createMiniBeatLaneOverlay,
   type MiniBeatLaneController,
@@ -318,8 +328,7 @@ async function parseBeatmapFile(osz: ArrayBuffer, target: MapSelection): Promise
     }),
   );
   const byBid = parsedEntries.find(
-    ({ text }) =>
-      Number(/^BeatmapID\s*:\s*(\d+)/im.exec(text)?.[1] ?? 0) === target.beatmapId,
+    ({ text }) => Number(/^BeatmapID\s*:\s*(\d+)/im.exec(text)?.[1] ?? 0) === target.beatmapId,
   );
   const byVersion = parsedEntries.find(
     ({ text }) =>
@@ -353,6 +362,8 @@ export interface AutoReplayDialogProps {
   map: MapSelection | null;
   /** 该选图的评论，显示在右侧评论栏；不传时隐藏评论栏（公开页复用） */
   comments?: MapComment[];
+  /** 查看器内新增评论后回传，供父级卡片/列表同步 */
+  onCommentsChange?: (mapId: number, comments: MapComment[]) => void;
   /** 必须在用户点击（cover 按钮）时创建，满足浏览器音频自动播放策略。 */
   audioContext: AudioContext | null;
 }
@@ -362,6 +373,7 @@ export default function AutoReplayDialog({
   onOpenChange,
   map,
   comments,
+  onCommentsChange,
   audioContext,
 }: AutoReplayDialogProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -369,7 +381,8 @@ export default function AutoReplayDialog({
   const sessionRef = useRef<CoreSession | null>(null);
   const loadSeqRef = useRef(0);
   const draggingRef = useRef(false);
-  const lastTapRef = useRef(0);
+  /** 仅由 Tab 等键盘操作触发的焦点才阻止控制条自动隐藏，避免弹窗自动聚焦按钮时永不隐藏 */
+  const keyboardNavRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
   const rafRef = useRef(0);
   const lastProgressUpdateRef = useRef(0);
@@ -383,14 +396,25 @@ export default function AutoReplayDialog({
   const localCtxRef = useRef<AudioContext | null>(null);
   const currentMapRef = useRef<MapSelection | null>(null);
   const laneRef = useRef<MiniBeatLaneController | null>(null);
-  const [quality, setQuality] = useStoredState<QualityLevel>("replayviewer_quality", "auto");
+  const [quality, setQuality] = useStoredState<QualityLevel>("replayviewer_quality", "auto", {
+    storage: safeLocalStorage,
+  });
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
   /** 音量百分比，默认 80%；0 即静音 */
-  const [volume, setVolume] = useStoredState<number>("replayviewer_volume", 80);
+  const [volume, setVolume] = useStoredState<number>("replayviewer_volume", 80, {
+    storage: safeLocalStorage,
+  });
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
   const lastVolumeRef = useRef(80);
+  /** 左上角迷你节拍轨道显隐（默认显示，持久化） */
+  const [showBeatLane, setShowBeatLane] = useStoredState<boolean>("replayviewer_beat_lane", true, {
+    storage: safeLocalStorage,
+  });
+  const showBeatLaneRef = useRef(showBeatLane);
+  showBeatLaneRef.current = showBeatLane;
+  const [beatLaneAvailable, setBeatLaneAvailable] = useState(false);
 
   /** undefined = 空闲；null = 不定进度；0..1 = 下载进度 */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
@@ -433,6 +457,15 @@ export default function AutoReplayDialog({
     if (s) applySessionVolume(s, volume);
   }, [volume]);
 
+  // 节拍轨道显隐：直接切换 renderer 的叠加层，无需重建播放器。
+  useEffect(() => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const lane = laneRef.current;
+    s.renderer.options.hudOverlay = showBeatLane && lane ? lane.draw : undefined;
+    if (!s.player.isPlaying) drawCurrentFrame(s);
+  }, [showBeatLane]);
+
   const stopSession = useCallback(() => {
     // 同时让进行中的异步加载失效，避免弹窗关闭后又创建出 session。
     loadSeqRef.current += 1;
@@ -442,6 +475,7 @@ export default function AutoReplayDialog({
     sessionRef.current?.destroy();
     sessionRef.current = null;
     laneRef.current = null;
+    setBeatLaneAvailable(false);
     setPlaying(false);
     setPlayProgress(0);
     setDurationMs(0);
@@ -567,7 +601,8 @@ export default function AutoReplayDialog({
               modDiff,
             });
             laneRef.current = lane;
-            session.renderer.options.hudOverlay = lane.draw;
+            session.renderer.options.hudOverlay = showBeatLaneRef.current ? lane.draw : undefined;
+            setBeatLaneAvailable(true);
           } catch (err) {
             console.warn("迷你节拍轨道初始化失败", err);
           }
@@ -691,10 +726,44 @@ export default function AutoReplayDialog({
     }
     if (!playing || draggingRef.current) return;
     hideTimerRef.current = window.setTimeout(() => {
-      if (!draggingRef.current) setControlsVisible(false);
+      const active = document.activeElement;
+      const hasKeyboardFocus =
+        keyboardNavRef.current &&
+        active instanceof HTMLElement &&
+        active.matches(":focus-visible") &&
+        (stageRef.current?.contains(active) ?? false);
+      if (!draggingRef.current && !hasKeyboardFocus) setControlsVisible(false);
       hideTimerRef.current = null;
     }, 2500);
   }, [playing]);
+
+  // 拖动滑杆后指针若在控制坞外松开，也要结束拖动状态，避免控制条不再自动隐藏。
+  useEffect(() => {
+    const finishDragging = () => {
+      if (!draggingRef.current) return;
+      draggingRef.current = false;
+      showControls();
+    };
+    window.addEventListener("pointerup", finishDragging);
+    window.addEventListener("pointercancel", finishDragging);
+    return () => {
+      window.removeEventListener("pointerup", finishDragging);
+      window.removeEventListener("pointercancel", finishDragging);
+    };
+  }, [showControls]);
+
+  // 打开弹窗时重置键盘导航标记；任意鼠标/触屏按下都视为非键盘操作。
+  useEffect(() => {
+    if (open) keyboardNavRef.current = false;
+  }, [open]);
+
+  useEffect(() => {
+    const clearKeyboardNav = () => {
+      keyboardNavRef.current = false;
+    };
+    window.addEventListener("pointerdown", clearKeyboardNav, true);
+    return () => window.removeEventListener("pointerdown", clearKeyboardNav, true);
+  }, []);
 
   useEffect(() => {
     if (playing) showControls();
@@ -713,13 +782,19 @@ export default function AutoReplayDialog({
     };
   }, [playing, showControls]);
 
-  // 空格播放 / 暂停，← → 快进倒退 5 秒（输入类控件内不拦截）
+  // 空格播放 / 暂停，← → 快进倒退 5 秒（输入/按钮等交互控件内不拦截，避免抢走激活键）
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+      if (e.key === "Tab") keyboardNavRef.current = true;
       const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) {
+      const interactive = el?.closest(
+        "button, a[href], input, textarea, select, [contenteditable='true'], " +
+          "[role='button'], [role='slider'], [role='switch'], [role='checkbox'], " +
+          "[role='radio'], [role='menuitem'], [role='option']",
+      );
+      if (el && (el.isContentEditable || interactive)) {
         return;
       }
       if (e.code === "Space") {
@@ -760,7 +835,10 @@ export default function AutoReplayDialog({
 
   /** 拖动进度条时把高频 pointermove 合并到每帧一次 seek，避免连续解码卡顿。 */
   const queueSeek = (ratio: number) => {
-    pendingSeekRef.current = ratio;
+    const next = Math.max(0, Math.min(1, ratio));
+    // 原生滑杆受控，先立即反馈手柄位置，音频 seek 完成后再以真实进度为准。
+    setPlayProgress(next);
+    pendingSeekRef.current = next;
     if (seekRafRef.current) return;
     seekRafRef.current = requestAnimationFrame(() => {
       seekRafRef.current = 0;
@@ -800,177 +878,89 @@ export default function AutoReplayDialog({
   const controlsClass = controlsVisible
     ? "opacity-100 transition-opacity duration-200"
     : "pointer-events-none opacity-0 transition-opacity duration-200";
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-7xl overflow-hidden p-0">
-        <div
-          className={`grid grid-cols-1 lg:max-h-[88vh] lg:overflow-hidden ${
-            comments !== undefined ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""
+  const replayTitle = map
+    ? [map.artist_unicode || map.artist, map.title_unicode || map.title].filter(Boolean).join(" - ")
+    : "";
+  const beatLaneOn = beatLaneAvailable && showBeatLane;
+  const beatLaneTitle = !beatLaneAvailable
+    ? "当前模式没有左上角节拍显示"
+    : showBeatLane
+      ? "隐藏左上角节拍显示"
+      : "显示左上角节拍显示";
+  const renderControls = (variant: "overlay" | "inline") => (
+    <div
+      role="group"
+      aria-label="回放控制"
+      className={
+        variant === "overlay"
+          ? "pointer-events-auto rounded-[10px_10px_18px_10px] border border-white/10 bg-[#17130e]/90 p-2 shadow-[0_10px_28px_rgba(0,0,0,0.35)] backdrop-blur-md"
+          : "pointer-events-auto"
+      }
+      onPointerDown={() => {
+        draggingRef.current = true;
+        showControls();
+      }}
+      onPointerUp={() => {
+        draggingRef.current = false;
+        showControls();
+      }}
+      onPointerCancel={() => {
+        draggingRef.current = false;
+        showControls();
+      }}
+    >
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <input
+          type="range"
+          min={0}
+          max={1000}
+          step={1}
+          value={Math.round(playProgress * 1000)}
+          onChange={(e) => queueSeek(Number(e.target.value) / 1000)}
+          disabled={!sessionRef.current || durationMs <= 0}
+          aria-label="播放进度"
+          aria-valuetext={`${fmtTime(playProgress * durationMs)} / ${
+            durationMs > 0 ? fmtTime(durationMs) : "--:--"
           }`}
-        >
-          <div className="min-w-0 lg:overflow-y-auto">
-            <div
-              ref={stageRef}
-              onMouseMove={showControls}
-              onPointerDown={showControls}
-              className={`relative w-full overflow-hidden bg-black ${
-            isFullscreen ? "h-full" : "aspect-video"
-          }`}
-        >
-          <canvas
-            ref={canvasRef}
-            onPointerMove={(e) => {
-              if (e.pointerType === "touch") return;
-              const lane = laneRef.current;
-              if (!lane) return;
-              const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
-              if (lane.pointerMove(point.x, point.y)) redrawIfPaused();
-            }}
-            onPointerLeave={() => {
-              const lane = laneRef.current;
-              if (lane && lane.pointerLeave()) redrawIfPaused();
-            }}
-            onPointerUp={(e) => {
-              showControls();
-              const lane = laneRef.current;
-              if (lane) {
-                const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
-                if (lane.pointerUp(point.x, point.y, e.pointerType === "touch").handled) {
-                  redrawIfPaused();
-                  return;
-                }
-              }
-              if (e.pointerType === "touch") {
-                // 移动端双击暂停/播放，单击只唤出控制条
-                const now = Date.now();
-                if (now - lastTapRef.current < 300) {
-                  lastTapRef.current = 0;
-                  void togglePlay();
-                } else {
-                  lastTapRef.current = now;
-                }
-              } else {
-                void togglePlay();
-              }
-            }}
-            className="h-full w-full cursor-pointer object-contain"
-          />
-          {error && (
-            <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-red-300">
-              {error}
-            </div>
-          )}
+          style={
+            {
+              "--replay-fill": `${Math.min(100, Math.max(0, playProgress * 100))}%`,
+            } as CSSProperties
+          }
+          className="replay-range min-w-0 flex-1"
+        />
+        <span className="min-w-[76px] shrink-0 whitespace-nowrap text-right text-[11px] font-semibold tabular-nums text-white/80">
+          {fmtTime(playProgress * durationMs)}
+          <span className="mx-1 text-white/30">/</span>
+          {durationMs > 0 ? fmtTime(durationMs) : "--:--"}
+        </span>
+      </div>
 
-          {/* 加载状态：画面中心的圆形进度环 */}
-          {!error && progress !== undefined && (
-            <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
-              <div className="flex flex-col items-center gap-2 rounded-xl bg-black/55 px-5 py-4 shadow-lg">
-                <svg
-                  viewBox="0 0 36 36"
-                  className={`h-12 w-12 ${progress === null ? "animate-spin" : "-rotate-90"}`}
-                >
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="15"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.2)"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="15"
-                    fill="none"
-                    stroke="#5cb8a5"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeDasharray={
-                      progress === null
-                        ? `${LOAD_RING_LENGTH * 0.7} ${LOAD_RING_LENGTH}`
-                        : LOAD_RING_LENGTH
-                    }
-                    strokeDashoffset={
-                      progress === null
-                        ? 0
-                        : LOAD_RING_LENGTH *
-                          (1 - (typeof progress === "number" ? progress : 0))
-                    }
-                    className="transition-[stroke-dashoffset] duration-200"
-                  />
-                </svg>
-                <p className="text-xs font-medium text-white drop-shadow">
-                  {loadingLabel || "加载中"}
-                  {progress === null ? "…" : ` ${Math.round(progress * 100)}%`}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* 播放进度条：在播放按钮上方，大命中区可点击/拖动定位 */}
-          <div
-            role="slider"
-            aria-label="播放进度"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(playProgress * 100)}
-            tabIndex={0}
-            onPointerDown={(e) => {
-              draggingRef.current = true;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const rect = e.currentTarget.getBoundingClientRect();
-              queueSeek((e.clientX - rect.left) / rect.width);
-            }}
-            onPointerMove={(e) => {
-              if (!draggingRef.current) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              queueSeek((e.clientX - rect.left) / rect.width);
-            }}
-            onPointerUp={(e) => {
-              draggingRef.current = false;
-              e.currentTarget.releasePointerCapture(e.pointerId);
-              showControls();
-            }}
-            onPointerCancel={() => {
-              draggingRef.current = false;
-              showControls();
-            }}
-            className={`absolute inset-x-3 bottom-12 z-20 flex h-4 cursor-pointer touch-none items-center focus-visible:outline-none ${controlsClass}`}
-          >
-            <div className="h-1.5 w-full rounded-full bg-black/50">
-              <div
-                className="h-full rounded-full bg-pc-teal shadow-[0_0_8px_rgba(92,184,165,0.6)]"
-                style={{ width: `${Math.round(playProgress * 100)}%` }}
-              />
-            </div>
-          </div>
-          {durationMs > 0 && (
-            <div className={`pointer-events-none absolute bottom-[4.5rem] right-3 z-20 rounded bg-black/45 px-1.5 py-0.5 text-xs tabular-nums text-white drop-shadow ${controlsClass}`}>
-              {fmtTime(playProgress * durationMs)} / {fmtTime(durationMs)}
-            </div>
-          )}
-
-          {/* 悬浮控制：播放 / 音量在左，画质 / 全屏在右；时间在进度条上方 */}
-          <Button
-            size="icon"
-            variant="teal"
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
             onClick={() => void togglePlay()}
             disabled={!sessionRef.current}
-            aria-label={playing ? "暂停" : "播放"}
-            title={playing ? "暂停" : "播放"}
-            className={`absolute bottom-3 left-3 z-20 h-8 w-8 rounded-full bg-pc-teal/90 hover:bg-pc-teal ${controlsClass}`}
+            aria-label={playing ? "暂停回放" : "播放回放"}
+            title={playing ? "暂停（空格）" : "播放（空格）"}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-pc-teal text-pc-cream shadow-[0_3px_10px_rgba(92,184,165,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pc-teal disabled:pointer-events-none disabled:opacity-40"
           >
-            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          </Button>
+            {playing ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="h-4 w-4 translate-x-px fill-current" />
+            )}
+          </button>
+
           {/* 音量：默认 80%，点击图标静音/恢复 */}
-          <div className={`absolute bottom-3 left-14 z-20 flex h-8 items-center gap-1.5 rounded-full bg-black/45 px-2 ${controlsClass}`}>
+          <div className="flex h-9 items-center gap-1 rounded-full border border-white/10 bg-white/5 pl-0.5 pr-1.5">
             <button
               type="button"
               onClick={toggleMute}
               aria-label={volume === 0 ? "取消静音" : "静音"}
               title={volume === 0 ? "取消静音" : "静音"}
-              className="text-white/90 transition hover:text-white"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pc-teal"
             >
               {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -981,33 +971,212 @@ export default function AutoReplayDialog({
               value={volume}
               onChange={(e) => setVolume(Number(e.target.value))}
               aria-label="音量"
-              className="h-1 w-16 cursor-pointer accent-pc-teal"
+              aria-valuetext={`${volume}%`}
+              style={{ "--replay-fill": `${volume}%` } as CSSProperties}
+              className="replay-range replay-range--volume w-16 sm:w-20"
             />
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={cycleQuality}
-            aria-label={`画质：${QUALITY_LABELS[quality]}`}
-            title={`画质：${QUALITY_LABELS[quality]}（点击切换）`}
-            className={`absolute bottom-3 right-14 z-20 h-8 min-w-12 rounded-full border-white/40 bg-black/45 px-2 text-[11px] font-bold text-white hover:bg-black/65 hover:text-white ${controlsClass}`}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={beatLaneOn}
+            aria-label={beatLaneTitle}
+            title={beatLaneTitle}
+            disabled={!beatLaneAvailable}
+            onClick={() => setShowBeatLane((visible) => !visible)}
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-full border text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pc-teal disabled:pointer-events-none disabled:opacity-40 sm:w-auto sm:justify-start sm:px-2.5",
+              beatLaneOn
+                ? "border-pc-teal/50 bg-pc-teal/20 text-white"
+                : "border-white/10 bg-white/5 text-white/45 hover:bg-white/10 hover:text-white/80",
+            )}
           >
-            {QUALITY_LABELS[quality]}
-          </Button>
-          <Button
-            size="icon"
-            variant="outline"
+            <span className="relative inline-flex shrink-0">
+              <AudioWaveform className="h-3.5 w-3.5" />
+              {!beatLaneOn && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-current"
+                />
+              )}
+            </span>
+            <span className="hidden sm:inline">节拍</span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "hidden h-4 w-7 items-center rounded-full border px-0.5 transition-colors sm:inline-flex",
+                beatLaneOn ? "border-pc-teal/70 bg-pc-teal/70" : "border-white/20 bg-white/10",
+              )}
+            >
+              <span
+                className={cn(
+                  "h-3 w-3 rounded-full bg-white shadow-sm transition-transform",
+                  beatLaneOn ? "translate-x-3" : "translate-x-0",
+                )}
+              />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={cycleQuality}
+            disabled={!sessionRef.current || progress !== undefined}
+            aria-label={`画质：${QUALITY_LABELS[quality]}（点击切换）`}
+            title={`画质：${QUALITY_LABELS[quality]}（点击切换，将重新开始回放）`}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 text-[11px] font-bold text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pc-teal disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Gauge className="h-3.5 w-3.5" />
+            <span>{QUALITY_LABELS[quality]}</span>
+          </button>
+          <button
+            type="button"
             onClick={toggleFullscreen}
-            aria-label="全屏"
-            title="全屏"
-            className={`absolute bottom-3 right-3 z-20 h-8 w-8 rounded-full border-white/40 bg-black/45 text-white hover:bg-black/65 hover:text-white ${controlsClass}`}
+            aria-label={isFullscreen ? "退出全屏" : "全屏"}
+            title={isFullscreen ? "退出全屏（Esc）" : "全屏"}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pc-teal"
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </Button>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-w-[1440px] overflow-y-auto p-0 pr-0 sm:p-0 sm:pr-0 xl:overflow-hidden"
+        onEscapeKeyDown={(event) => {
+          // 全屏时 Esc 先交给浏览器退出全屏，不要顺带关掉整个弹窗。
+          if (document.fullscreenElement === stageRef.current) event.preventDefault();
+        }}
+      >
+        <DialogTitle className="sr-only">
+          {replayTitle ? `回放预览：${replayTitle}` : "回放预览"}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          {map ? `${map.version} · Auto 回放与谱面信息` : "Auto 回放预览"}
+        </DialogDescription>
+        <div className="replay-preview-layout grid min-h-0 shrink-0 grid-cols-1 overflow-hidden md:self-start xl:grid-cols-[minmax(0,1fr)_380px] xl:grid-rows-[minmax(0,1fr)]">
+          <div
+            ref={stageRef}
+            onMouseMove={showControls}
+            onPointerDown={showControls}
+            onFocusCapture={showControls}
+            onBlurCapture={showControls}
+            aria-busy={progress !== undefined}
+            className={`relative w-full min-w-0 overflow-hidden bg-black ${
+              isFullscreen
+                ? "h-full"
+                : "aspect-video max-md:rounded-t-[10px] xl:aspect-auto xl:h-full"
+            }`}
+          >
+            <canvas
+              ref={canvasRef}
+              onPointerMove={(e) => {
+                if (e.pointerType === "touch") return;
+                const lane = showBeatLaneRef.current ? laneRef.current : null;
+                if (!lane) return;
+                const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
+                if (lane.pointerMove(point.x, point.y)) redrawIfPaused();
+              }}
+              onPointerLeave={() => {
+                const lane = showBeatLaneRef.current ? laneRef.current : null;
+                if (lane && lane.pointerLeave()) redrawIfPaused();
+              }}
+              onPointerUp={(e) => {
+                showControls();
+                const lane = showBeatLaneRef.current ? laneRef.current : null;
+                if (lane) {
+                  const point = pointerToPreviewPoint(e.currentTarget, e.clientX, e.clientY);
+                  if (lane.pointerUp(point.x, point.y, e.pointerType === "touch").handled) {
+                    redrawIfPaused();
+                    return;
+                  }
+                }
+                void togglePlay();
+              }}
+              className="h-full w-full cursor-pointer object-contain"
+            />
+            {error && (
+              <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-red-300">
+                {error}
+              </div>
+            )}
+
+            {/* 加载状态：画面中心的圆形进度环 */}
+            {!error && progress !== undefined && (
+              <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+                <div className="flex flex-col items-center gap-2 rounded-xl bg-black/55 px-5 py-4 shadow-lg">
+                  <svg
+                    viewBox="0 0 36 36"
+                    className={`h-12 w-12 ${progress === null ? "animate-spin" : "-rotate-90"}`}
+                  >
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.2)"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="15"
+                      fill="none"
+                      stroke="#5cb8a5"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={
+                        progress === null
+                          ? `${LOAD_RING_LENGTH * 0.7} ${LOAD_RING_LENGTH}`
+                          : LOAD_RING_LENGTH
+                      }
+                      strokeDashoffset={
+                        progress === null
+                          ? 0
+                          : LOAD_RING_LENGTH * (1 - (typeof progress === "number" ? progress : 0))
+                      }
+                      className="transition-[stroke-dashoffset] duration-200"
+                    />
+                  </svg>
+                  <p className="text-xs font-medium text-white drop-shadow">
+                    {loadingLabel || "加载中"}
+                    {progress === null ? "…" : ` ${Math.round(progress * 100)}%`}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* 底部控制坞：主操作（播放/进度）在上，辅助设置在下；移动端改为画面下方常驻栏 */}
+            <div
+              className={`pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/80 via-black/30 to-transparent px-2.5 pb-2.5 pt-16 sm:px-3 sm:pb-3 ${
+                isFullscreen ? "block" : "max-md:hidden"
+              } ${controlsClass}`}
+            >
+              {renderControls("overlay")}
             </div>
-            <ReplayMapInfo map={map} />
           </div>
-          {comments !== undefined && <ReplayComments comments={comments} />}
+
+          {!isFullscreen && (
+            <div className="border-t border-white/10 bg-[#17130e] px-2.5 py-1.5 max-md:rounded-br-[18px] max-md:rounded-bl-[10px] md:hidden">
+              {renderControls("inline")}
+            </div>
+          )}
+
+          <aside className="replay-info-scroll min-w-0 border-t border-(--pc-border) bg-(--pc-white) xl:min-h-0 xl:overflow-y-auto xl:border-l xl:border-t-0">
+            <ReplayMapInfo map={map} />
+            {comments !== undefined && (
+              <ReplayComments
+                mapId={map?.id ?? null}
+                comments={comments}
+                onCommentsChange={onCommentsChange}
+              />
+            )}
+          </aside>
         </div>
       </DialogContent>
     </Dialog>

@@ -47,7 +47,8 @@ export function useOsuAuth(fetcher: () => Promise<ApiResult<AuthUrlResponse>>) {
 }
 
 /**
- * OAuth 回跳处理：?bound=1 或 ?error=/?reason=错误码 → toast 提示并清理地址栏参数。
+ * OAuth 回跳处理：?bound=1 / ?ref_bound=1 或 ?error=/?reason=/?ref_error=错误码
+ * → toast 提示并清理地址栏参数。
  * 仅在挂载时处理一次。
  */
 export function useOAuthCallback({
@@ -64,8 +65,8 @@ export function useOAuthCallback({
   // 调用点通过 successTitle / errorTitle / errorText 定制，故保留此处直接 toast。
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const bound = params.get("bound");
-    const reason = params.get("reason") ?? params.get("error") ?? "";
+    const bound = params.get("bound") ?? params.get("ref_bound");
+    const reason = params.get("reason") ?? params.get("error") ?? params.get("ref_error") ?? "";
     if (bound === "1") {
       toast({ title: successTitle });
     } else if (bound === "error" || reason) {
@@ -78,8 +79,10 @@ export function useOAuthCallback({
     }
     if (bound || reason) {
       params.delete("bound");
+      params.delete("ref_bound");
       params.delete("reason");
       params.delete("error");
+      params.delete("ref_error");
       const qs = params.toString();
       window.history.replaceState(
         null,
